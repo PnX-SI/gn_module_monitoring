@@ -144,3 +144,8 @@ class ValidationFlag:
     FIELDS = "FIELDS"
     NOTHING = "NOTHING"
     INVALID = "INVALID"
+
+
+# Key added in `bib_fields.type_field_params` for fields required only for some site types
+# (fields coming from a type site configuration, see `id_types_site`)
+REQUIRED_FOR_TYPES_SITE_KEY = "required_for_types_site"

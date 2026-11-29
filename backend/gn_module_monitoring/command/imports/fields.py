@@ -1,5 +1,6 @@
-from sqlalchemy import delete, select
+from sqlalchemy import delete, exists, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from pypnnomenclature.models import BibNomenclaturesTypes
 
 
 from geonature.utils.env import DB
@@ -15,6 +16,7 @@ from gn_module_monitoring.command.imports.constant import (
     INT_TYPE_UTILS,
     OTHER_TYPE_UTILS,
     MULTI_TYPE_WIDGET,
+    REQUIRED_FOR_TYPES_SITE_KEY,
 )
 
 
@@ -131,6 +133,105 @@ def determine_field_type(field_data: dict) -> str:
     return field_type
 
 
+NOMENCLATURE_API_PREFIX = "nomenclatures/nomenclature/"
+
+
+def get_bool(value, default=False):
+    """
+    Read a boolean from a configuration property.
+
+    Parameters
+    ----------
+    value : Any
+        The property value: a boolean, or a string (e.g. "true", "no", or a Javascript
+        expression).
+    default : bool, optional
+        Value returned when ``value`` cannot be read as a boolean, by default False.
+
+    Returns
+    -------
+    bool
+        The boolean value.
+    """
+    if isinstance(value, bool):
+        return value
+    elif isinstance(value, str):
+        try:
+            return strtobool(value)
+        except ValueError:
+            return default
+    return default
+
+
+def is_js_expression(value) -> bool:
+    """
+    Tell whether a configuration property is a Javascript expression (frontend control).
+
+    Parameters
+    ----------
+    value : Any
+        The property value, e.g. of `hidden` or `required`.
+
+    Returns
+    -------
+    bool
+        True if ``value`` is a string that cannot be read as a boolean, e.g.
+        ``"({value}) => value.id_nomenclature_x == 3"``.
+    """
+    if not isinstance(value, str):
+        return False
+    try:
+        strtobool(value)
+        return False
+    except ValueError:
+        return True
+
+
+def get_nomenclature_mnemonique(field_data: dict):
+    """
+    Get the nomenclature type mnemonique of a field.
+
+    Parameters
+    ----------
+    field_data : dict
+        Configuration of the field.
+
+    Returns
+    -------
+    str or None
+        The nomenclature type mnemonique, or None if the field is not a nomenclature field.
+
+    Notes
+    -----
+    The mnemonique may be given by (in this order):
+
+    - `code_nomenclature_type` (nomenclature widget);
+    - `value.code_nomenclature_type` (default value);
+    - `type_util` = "types_site" (site types are TYPE_SITE nomenclatures);
+    - `api` = "nomenclatures/nomenclature/<MNEMONIQUE>" with `type_util` = "nomenclature"
+      (datalist widget, deprecated: will be removed in a future release).
+    """
+    if "code_nomenclature_type" in field_data:
+        return field_data["code_nomenclature_type"]
+    value = field_data.get("value")
+    if isinstance(value, dict) and "code_nomenclature_type" in value:
+        return value["code_nomenclature_type"]
+    if field_data.get("type_util") == "types_site":
+        return "TYPE_SITE"
+    # DEPRECATED: nomenclature datalist widgets (mnemonique read from the `api` URL) are only
+    # supported for backward compatibility and will be removed in a future release. Use the
+    # `nomenclature` widget with `code_nomenclature_type` instead.
+    api = field_data.get("api")
+    if (
+        field_data.get("type_util") == "nomenclature"
+        and isinstance(api, str)
+        and api.strip("/").startswith(NOMENCLATURE_API_PREFIX)
+    ):
+        mnemonique = api.strip("/")[len(NOMENCLATURE_API_PREFIX) :].split("?")[0].split("/")[0]
+        return mnemonique or None
+    return None
+
+
 def get_field_name(entity_code, field_name):
     if entity_code == "sites_group":
         return f"g__{field_name}"
@@ -149,40 +250,35 @@ def monitoring_field_to_bib_field(
     """
     Crée un dictionnaire représentant un champ (field) à insérer dans bib_fields.
     """
-    if "code_nomenclature_type" in field_data:
-        mnemonique = field_data["code_nomenclature_type"]
-    elif (
-        "value" in field_data
-        and isinstance(field_data["value"], dict)
-        and "code_nomenclature_type" in field_data["value"]
+    mnemonique = get_nomenclature_mnemonique(field_data)
+    if mnemonique is not None and not DB.session.scalar(
+        exists().where(BibNomenclaturesTypes.mnemonique == mnemonique).select()
     ):
-        mnemonique = field_data["value"]["code_nomenclature_type"]
-    else:
+        # bib_fields.mnemonique is a foreign key to bib_nomenclatures_types
         mnemonique = None
 
-    def get_bool(value, default=False):
-        if isinstance(value, bool):
-            return value
-        elif isinstance(value, str):
-            try:
-                return strtobool(value)
-            except ValueError:
-                return default
-        return default
+    # Both hidden and required may be a Javascript expression (frontend control).
+    # Such expressions cannot be evaluated server side (future development), hence:
+    #  - a field with a JS `hidden` expression is displayed (it may be shown to the user)
+    #  - a field with a JS `required` or `hidden` expression is never mandatory, since we
+    #    cannot know whether the condition applies to a given row.
+    hidden_is_js = is_js_expression(field_data.get("hidden"))
+    required_is_js = is_js_expression(field_data.get("required"))
 
-    # both hidden and required may be a Javascript expression,
-    # if the value is a string we try to convert it to a boolean, if not, we take a default value
+    hidden_value = get_bool(field_data.get("hidden", False), False)
+    required_value = get_bool(field_data.get("required", False), False)
 
-    hidden_value = get_bool(
-        field_data.get("hidden", False), False
-    )  # If a field is potentially hidden, the default value is false to not hide it if the expression cannot be evaluated
+    # if a field is (or may be) hidden, it is not required since the user may not fill it
+    required_value = (
+        required_value and not hidden_value and not hidden_is_js and not required_is_js
+    )
 
-    required_value = get_bool(
-        field_data.get("required", False), False
-    )  # If a field is potentially required but has a non-boolean value (e.g. Javascript expression), the field is not mandatory
-
-    # if a field is hidden, we consider that it is not required since the user cannot fill it
-    required_value = required_value and not hidden_value
+    # Fields defined in a type site configuration only apply to sites of these types:
+    # they are checked by a dedicated check (see check_types_site_required_fields)
+    # instead of being mandatory for every site.
+    required_for_types_site = bool(field_data.get("id_types_site")) and required_value
+    if required_for_types_site:
+        required_value = False
 
     determined_type_field = determine_field_type(field_data)
 
@@ -197,6 +293,8 @@ def monitoring_field_to_bib_field(
         for k, v in field_data.items()
         if k not in ["required", "hidden", "type_widget", "attribut_label"]
     }
+    if required_for_types_site:
+        type_field_params[REQUIRED_FOR_TYPES_SITE_KEY] = True
 
     return {
         "name_field": name_field,
