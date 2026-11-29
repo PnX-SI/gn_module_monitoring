@@ -9,6 +9,9 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
+from geonature.core.gn_monitoring.models import TBaseSites, TBaseVisits, TObservations
+from functools import cache
+
 TYPE_WIDGET = {
     "select": "varchar",
     "checkbox": "varchar",
@@ -105,8 +108,40 @@ TABLE_NAME_SUBMODULE = {
     "site": "t_base_sites",
     "visit": "t_base_visits",
     "observation": "t_observations",
-    "observation_detail": "t_observations_details",
+    "observation_detail": "t_observation_details",
 }
+
+
+@cache
+def get_core_models() -> dict:
+    """
+    Get the model of the main table of each entity.
+
+    Returns
+    -------
+    dict
+        Entity code -> model. Entities of ``ENTITIES_NOT_AVAILABLE`` are listed but not imported
+        yet.
+
+    Notes
+    -----
+    Not a module constant: Monitoring models are imported on call since
+    ``gn_module_monitoring.monitoring.models`` imports the import actions, which import this
+    module (circular import).
+    """
+    from gn_module_monitoring.monitoring.models import (
+        TMonitoringObservationDetails,
+        TMonitoringSitesGroups,
+    )
+
+    return {
+        "sites_group": TMonitoringSitesGroups,
+        "site": TBaseSites,
+        "visit": TBaseVisits,
+        "observation": TObservations,
+        "observation_detail": TMonitoringObservationDetails,
+    }
+
 
 ID_FIELD_NAME = {
     "sites_group": "id_sites_group",
@@ -114,6 +149,16 @@ ID_FIELD_NAME = {
     "visit": "id_base_visit",
     "observation": "id_observation",
     "observation_detail": "id_observation_detail",
+}
+
+# Columns of the core tables filled by the import itself, not by the user: identifiers of the
+# entity and of its parent (see ID_FIELD_NAME), dataset (from `unique_dataset_id`), and columns
+# set on insert (see `MonitoringImportActions.import_data_to_destination`)
+IMPORT_FILLED_COLUMNS = set(ID_FIELD_NAME.values()) | {
+    "id_dataset",
+    "id_module",
+    "id_digitiser",
+    "id_import",
 }
 
 UUID_FIELD_NAME = {
