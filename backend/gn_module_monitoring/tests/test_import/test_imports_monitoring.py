@@ -210,6 +210,21 @@ def add_in_contentmapping():
 
 
 @pytest.fixture()
+def meteo_mandatory():
+    """Whether the (single-valued nomenclature) field ``s__meteo`` is made mandatory."""
+    return False
+
+
+@pytest.fixture()
+def set_meteo_mandatory(import_destination, meteo_mandatory):
+    field = db.session.scalars(
+        sa.select(BibFields).filter_by(destination=import_destination, name_field="s__meteo")
+    ).one()
+    with db.session.begin_nested():
+        field.mandatory = meteo_mandatory
+
+
+@pytest.fixture()
 def no_default_uuid(monkeypatch):
     monkeypatch.setitem(current_app.config["IMPORT"], "DEFAULT_GENERATE_MISSING_UUID", False)
 
@@ -395,6 +410,44 @@ class TestImportMonitoring:
         assert sorted(meteo[i] for i in site_1.data["meteo_multiple"]) == ["METEO_B", "METEO_N"]
         # empty cell of a non mandatory multi-valued field: no value
         assert site_2.data.get("meteo_multiple") is None
+
+    @pytest.mark.parametrize(
+        "autogenerate, import_file_name,fieldmapping_preset_name",
+        [(False, "empty_single_nomenclature.csv", None)],
+    )
+    @pytest.mark.parametrize(
+        "add_in_contentmapping",
+        [{"TEST_METEO": {"Beau": "METEO_B", "Nuageux": "METEO_N", "": None}}],
+    )
+    @pytest.mark.parametrize("meteo_mandatory", [False, True], ids=["optional", "mandatory"])
+    def test_import_empty_single_nomenclature_no_value(
+        self, set_meteo_mandatory, imported_import, meteo_mandatory
+    ):
+        """
+        Empty value of a single-valued nomenclature field mapped to "no value" (null): the
+        field is left empty, unless it is mandatory (MISSING_VALUE).
+        """
+        site_errors = {
+            (error.type.name, error.column, frozenset(error.rows or []))
+            for error in imported_import.errors
+            if error.entity and error.entity.code == "site"
+        }
+        sites = {
+            site.base_site_code: site
+            for site in db.session.scalars(
+                sa.select(TMonitoringSites).where(
+                    TMonitoringSites.id_import == imported_import.id_import
+                )
+            )
+        }
+        if meteo_mandatory:
+            assert site_errors == {("MISSING_VALUE", "s__meteo", frozenset({3}))}
+            assert set(sites) == {"test_site_01"}
+        else:
+            assert site_errors == set()
+            assert set(sites) == {"test_site_01", "test_site_02"}
+            assert sites["test_site_02"].data.get("meteo") is None
+        assert sites["test_site_01"].data["meteo"] is not None
 
     @pytest.mark.parametrize(
         "autogenerate, import_file_name,fieldmapping_preset_name",
