@@ -18,6 +18,7 @@ from sqlalchemy.orm import aliased, joinedload
 from geonature.core.imports.actions import ImportActions, ImportStatisticsLabels
 from geonature.core.imports.checks.sql.core import check_orphan_rows, init_rows_validity
 from geonature.core.imports.models import Entity, TImports
+from geonature.core.imports.utils import get_line_no_batches
 from geonature.core.gn_monitoring.models import CorVisitObserver
 
 
@@ -35,15 +36,6 @@ from gn_module_monitoring.monitoring.import_actions.observation_actions import (
     ObservationImportActions,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-
-
-def get_entities(imprt: TImports) -> typing.Tuple[Entity, Entity, Entity]:
-    entity_site = Entity.query.filter_by(code="site").one()
-    entity_visit = Entity.query.filter_by(code="visit").one()
-    entity_observation = Entity.query.filter_by(
-        code="observation", id_destination=imprt.destination.id_destination
-    ).one()
-    return entity_site, entity_visit, entity_observation
 
 
 def get_entity_model(entity: Entity):
@@ -286,11 +278,10 @@ class MonitoringImportActions(ImportActions):
                 )
 
             batch_size = current_app.config["IMPORT"]["INSERT_BATCH_SIZE"]
-            batch_count = ceil(imprt.source_count / batch_size)
+            batches = get_line_no_batches(imprt, batch_size)
+            batch_count = len(batches)
             row_count = 0
-            for batch in range(batch_count):
-                min_line_no = batch * batch_size
-                max_line_no = (batch + 1) * batch_size
+            for batch, (min_line_no, max_line_no) in enumerate(batches):
                 core_select = core_select_stmt.filter(
                     transient_table.c["line_no"] >= min_line_no,
                     transient_table.c["line_no"] < max_line_no,
