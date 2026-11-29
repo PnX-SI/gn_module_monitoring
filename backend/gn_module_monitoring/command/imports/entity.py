@@ -15,7 +15,10 @@ from gn_module_monitoring.command.imports.constant import (
     UUID_FIELD_NAME,
 )
 from gn_module_monitoring.command.imports.fields import get_themes_dict
-from gn_module_monitoring.config.utils import json_from_file, monitoring_module_config_path
+from gn_module_monitoring.config.utils import (
+    config_from_files,
+    monitoring_module_config_path,
+)
 from gn_module_monitoring.utils.utils import extract_keys
 
 
@@ -38,10 +41,28 @@ def get_entities_protocol(module_code: str) -> list:
     if not (module_path / "config.json").is_file():
         raise Exception(f"Le fichier config.json est manquant pour le module {module_code}")
 
-    data_config = json_from_file(module_path / "config.json")
-    tree = data_config.get("tree", {}).get("module", {})
+    tree = get_protocol_tree(module_code)
     keys = extract_keys(tree)
     return [key for key in list(dict.fromkeys(keys)) if key not in ENTITIES_NOT_AVAILABLE]
+
+
+def get_protocol_tree(module_code: str) -> dict:
+    """
+    Get the entity tree of a protocol.
+
+    Parameters
+    ----------
+    module_code : str
+        Code of the monitoring module.
+
+    Returns
+    -------
+    dict
+        The ``tree.module`` of the protocol ``config.json`` or, when the protocol does not define
+        it, of the generic configuration (``config/generic/config.json``), see
+        ``config_from_files``.
+    """
+    return (config_from_files("config", module_code).get("tree") or {}).get("module", {})
 
 
 def get_entity_parent(tree: dict, entity_code: str):
