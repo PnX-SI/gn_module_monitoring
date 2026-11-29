@@ -130,6 +130,20 @@ class MonitoringImportActions(ImportActions):
         if isVisit:
             VisitImportActions.check_entity_data_consistency(imprt)
 
+        # Rows referencing existing sites / visits / observations are skipped before any
+        # other check, so that children can be imported into existing parents.
+        EntityImportActionsUtils.skip_existing_entities(
+            imprt, SiteImportActions.ENTITY_CODE, SiteImportActions.UUID_FIELD
+        )
+        if isVisit:
+            EntityImportActionsUtils.skip_existing_entities(
+                imprt, VisitImportActions.ENTITY_CODE, VisitImportActions.UUID_FIELD
+            )
+        if isObservation:
+            EntityImportActionsUtils.skip_existing_entities(
+                imprt, ObservationImportActions.ENTITY_CODE, ObservationImportActions.UUID_FIELD
+            )
+
         # We run dataframes checks before SQL checks in order to avoid
         # check_types overriding generated values during SQL checks.
         SiteImportActions.check_dataframe(imprt, config)
