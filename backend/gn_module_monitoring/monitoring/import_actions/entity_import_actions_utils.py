@@ -11,6 +11,7 @@ from typing import Optional
 from sqlalchemy.orm.exc import NoResultFound
 
 from geonature.core.imports.checks.sql.nomenclature import is_multiple_nomenclature_field
+from pypnnomenclature.repository import get_nomenclature_id_term
 
 
 class EntityImportActionsUtils:
@@ -130,16 +131,63 @@ class EntityImportActionsUtils:
 
     @staticmethod
     def get_default_values_for_hidden_fields(imprt: TImports, entity_code: str):
+        """
+        Get the default values of the hidden fields of an entity.
+
+        Parameters
+        ----------
+        imprt : TImports
+            The import.
+        entity_code : str
+            Code of the entity (site, visit, observation).
+
+        Returns
+        -------
+        dict
+            Mapping of the hidden fields (``BibFields``) to their default value (``value`` of
+            the field configuration). Nomenclature default values
+            (``{"cd_nomenclature": ..., "code_nomenclature_type": ...}``) are resolved to the
+            nomenclature identifier; unresolved dynamic values (e.g. ``__MODULE.CD_NOM``) and
+            unknown nomenclatures are ignored.
+        """
         default_values = {}
         if EntityImportActionsUtils.is_entity_defined_in_import(imprt, entity_code):
             entity = EntityImportActionsUtils.get_entity(imprt, entity_code)
             fields = [ef.field for ef in entity.fields]
             for field in fields:
                 if not field.display and field.type_field_params is not None:
-                    default_value = field.type_field_params.get("value", None)
+                    default_value = EntityImportActionsUtils.resolve_default_value(
+                        field.type_field_params.get("value", None)
+                    )
                     if default_value is not None:
                         default_values[field] = default_value
         return default_values
+
+    @staticmethod
+    def resolve_default_value(default_value):
+        """
+        Resolve a default value of the protocol configuration to a value to insert.
+
+        Parameters
+        ----------
+        default_value : Any
+            ``value`` of a field configuration.
+
+        Returns
+        -------
+        Any
+            The nomenclature identifier for a nomenclature default value, None for a dynamic
+            value (``__...``) or an unknown nomenclature, the value itself otherwise.
+        """
+        if isinstance(default_value, str) and default_value.startswith("__"):
+            return None
+        if isinstance(default_value, dict) and "cd_nomenclature" in default_value:
+            return get_nomenclature_id_term(
+                default_value.get("code_nomenclature_type"),
+                default_value["cd_nomenclature"],
+                raise_exp=False,
+            )
+        return default_value
 
     @staticmethod
     def get_taxonomy_id_list(config: dict, entity_code: str, field) -> Optional[int]:

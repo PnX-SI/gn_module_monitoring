@@ -1,12 +1,8 @@
+import json
 from math import ceil
 
 from geonature.core.imports.models import BibFields
-from geonature.core.gn_monitoring.models import (
-    TBaseSites,
-    TBaseVisits,
-    TObservations,
-    cor_site_type,
-)
+from geonature.core.gn_monitoring.models import cor_site_type
 
 from gn_module_monitoring.monitoring.models import (
     TMonitoringObservations,
@@ -30,23 +26,52 @@ import typing
 
 
 from .entity_import_actions_utils import EntityImportActionsUtils
+from gn_module_monitoring.command.imports.constant import (
+    get_core_models,
+    ENTITIES_NOT_AVAILABLE,
+)
 from gn_module_monitoring.monitoring.import_actions.site_actions import SiteImportActions
 from gn_module_monitoring.monitoring.import_actions.visit_actions import VisitImportActions
 from gn_module_monitoring.monitoring.import_actions.observation_actions import (
     ObservationImportActions,
 )
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
+
+# PostgreSQL functions accept at most 100 arguments (50 key / value pairs)
+JSON_BUILD_OBJECT_MAX_PAIRS = 50
+
+
+def build_jsonb_object(json_args: list):
+    """
+    Build a JSONB object from a flat list of keys and values.
+
+    Parameters
+    ----------
+    json_args : list
+        Keys and values, alternately (as given to ``json_build_object``).
+
+    Returns
+    -------
+    sqlalchemy.sql.elements.ColumnElement
+        The JSONB object. Since PostgreSQL functions accept at most 100 arguments, protocols with
+        more than 50 additional fields are built with several ``jsonb_build_object`` merged with
+        ``||``.
+    """
+    chunk_size = 2 * JSON_BUILD_OBJECT_MAX_PAIRS
+    chunks = [
+        sa.func.jsonb_build_object(*json_args[start : start + chunk_size])
+        for start in range(0, len(json_args), chunk_size)
+    ]
+    result = chunks[0]
+    for chunk in chunks[1:]:
+        result = result.op("||")(chunk)
+    return sa.type_coerce(result, JSONB)
 
 
 def get_entity_model(entity: Entity):
-    if entity.code == "site":
-        return TBaseSites
-    elif entity.code == "visit":
-        return TBaseVisits
-    elif entity.code == "observation":
-        return TObservations
-
-    return None
+    if entity.code in ENTITIES_NOT_AVAILABLE:
+        return None
+    return get_core_models().get(entity.code)
 
 
 def get_entity_model_complements(entity: Entity):
@@ -207,15 +232,19 @@ class MonitoringImportActions(ImportActions):
             destination_table = destination_model.__table__
             destination_col_names = list(destination_table.columns.keys())
 
-            # Add default values for hidden fields (lockstep with core_dest_col_names)
+            # Add default values for hidden fields (lockstep with core_dest_col_names). Hidden
+            # specific fields (not a column of the destination table) go to the complements.
             default_values = EntityImportActionsUtils.get_default_values_for_hidden_fields(
                 imprt, entity.code
             )
+            complement_default_values = {}
             for field, default_value in default_values.items():
                 dest_col_name = EntityImportActionsUtils.get_destination_column_name(
                     field.dest_field
                 )
-                if dest_col_name not in core_dest_col_names:
+                if dest_col_name not in destination_col_names:
+                    complement_default_values[dest_col_name] = default_value
+                elif dest_col_name not in core_dest_col_names:
                     core_dest_col_names.append(dest_col_name)
                     core_select_cols.append(sa.literal(default_value).label(dest_col_name))
 
@@ -256,10 +285,17 @@ class MonitoringImportActions(ImportActions):
             id_col_name = f"id_base_{entity.code}"
             json_args = []
             for field in complement_fields:
+                complement_name = EntityImportActionsUtils.get_destination_column_name(
+                    field.dest_field
+                )
+                if complement_name in complement_default_values:
+                    continue  # default value of a hidden field, see below
+                json_args.extend([complement_name, transient_table.c[field.dest_field]])
+            for complement_name, default_value in complement_default_values.items():
                 json_args.extend(
                     [
-                        EntityImportActionsUtils.get_destination_column_name(field.dest_field),
-                        transient_table.c[field.dest_field],
+                        complement_name,
+                        sa.cast(sa.literal(json.dumps(default_value)), JSONB),
                     ]
                 )
 
@@ -268,7 +304,7 @@ class MonitoringImportActions(ImportActions):
             if model_complements is not None:
                 cols = [sa.text("'{}'::JSONB as data")]
                 if len(json_args):
-                    cols = [sa.func.json_build_object(*json_args).label("data")]
+                    cols = [build_jsonb_object(json_args).label("data")]
                 if entity.code != "observation":
                     cols.insert(0, transient_table.c[id_col_name])
                 complement_select_stmt = (
@@ -382,8 +418,22 @@ class MonitoringImportActions(ImportActions):
             if entity.code == "visit" and MonitoringImportActions.is_observer_mapping_enabled():
                 # If the visit observers were mapped
                 if "v__observers" in imprt.fieldmapping:
-                    # If visit was mapped with an observers set as a constant
-                    if imprt.fieldmapping["v__observers"].get("constant_value", None) is not None:
+                    observers_field = next(
+                        (
+                            ef.field
+                            for ef in entity.fields
+                            if ef.field.name_field == "v__observers"
+                        ),
+                        None,
+                    )
+                    # If visit was mapped with an observers set as a constant, or with user
+                    # identifiers (e.g. datalist of users, not an "observers" widget whose
+                    # values are observer names matched during the observer mapping step)
+                    if imprt.fieldmapping["v__observers"].get(
+                        "constant_value", None
+                    ) is not None or (
+                        observers_field is not None and observers_field.type_field != "observers"
+                    ):
                         db.session.execute(
                             sa.insert(CorVisitObserver).from_select(
                                 ["id_base_visit", "id_role"],

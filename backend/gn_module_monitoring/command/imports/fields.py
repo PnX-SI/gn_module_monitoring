@@ -1,4 +1,5 @@
-from sqlalchemy import delete, exists, select
+import click
+from sqlalchemy import Integer, delete, exists, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from pypnnomenclature.models import BibNomenclaturesTypes
 
@@ -8,9 +9,13 @@ from geonature.core.imports.models import (
     BibFields,
     BibThemes,
 )
+from geonature.core.imports.utils import get_not_nullable_columns
 from utils_flask_sqla.utils import strtobool
 
 from gn_module_monitoring.command.imports.constant import (
+    get_core_models,
+    ENTITIES_NOT_AVAILABLE,
+    IMPORT_FILLED_COLUMNS,
     ID_FIELD_NAME,
     TYPE_WIDGET,
     INT_TYPE_UTILS,
@@ -131,6 +136,67 @@ def determine_field_type(field_data: dict) -> str:
         return field_type + "[]"
 
     return field_type
+
+
+def get_core_column_field_type(entity_code: str, field_name: str, field_type: str) -> str:
+    """
+    Get the SQL type of a field which is a column of the core table of its entity.
+
+    Parameters
+    ----------
+    entity_code : str
+        Code of the entity (site, visit, observation).
+    field_name : str
+        Name of the field in the protocol configuration (e.g. ``id_individual``).
+    field_type : str
+        SQL type determined from the widget (see ``determine_field_type``).
+
+    Returns
+    -------
+    str
+        ``"integer"`` when the field is an integer column of the core table (e.g.
+        ``t_observations.id_individual``) but its widget gives a text type, so that the transient
+        column matches the destination column. ``field_type`` otherwise.
+    """
+    model = get_core_models().get(entity_code)
+    if (
+        model is None
+        or entity_code in ENTITIES_NOT_AVAILABLE
+        or field_type not in ("text", "varchar")
+    ):
+        return field_type
+    column = model.__table__.columns.get(field_name)
+    if column is not None and isinstance(column.type, Integer):
+        return "integer"
+    return field_type
+
+
+def is_not_nullable_core_column(entity_code: str, field_name: str) -> bool:
+    """
+    Tell whether a field is a column of the core table of its entity which can not be NULL.
+
+    Parameters
+    ----------
+    entity_code : str
+        Code of the entity (site, visit, observation).
+    field_name : str
+        Name of the field in the protocol configuration (e.g. ``cd_nom``).
+
+    Returns
+    -------
+    bool
+        True for a NOT NULL column without default value (see ``get_not_nullable_columns``) which
+        is not filled by the import itself (``IMPORT_FILLED_COLUMNS``), e.g.
+        ``t_observations.cd_nom``, ``t_base_sites.base_site_name``.
+    """
+    model = get_core_models().get(entity_code)
+    if (
+        model is None
+        or entity_code in ENTITIES_NOT_AVAILABLE
+        or field_name in IMPORT_FILLED_COLUMNS
+    ):
+        return False
+    return field_name in get_not_nullable_columns(model.__table__)
 
 
 NOMENCLATURE_API_PREFIX = "nomenclatures/nomenclature/"
@@ -255,6 +321,12 @@ def monitoring_field_to_bib_field(
         exists().where(BibNomenclaturesTypes.mnemonique == mnemonique).select()
     ):
         # bib_fields.mnemonique is a foreign key to bib_nomenclatures_types
+        click.secho(
+            f"Le champ {entity_code}.{field_name} fait référence à un type de nomenclature "
+            f"inexistant ({mnemonique}) : il ne sera pas traité comme une nomenclature lors "
+            "de l'import (vérifiez code_nomenclature_type, l'api du champ ou nomenclature.json)",
+            fg="yellow",
+        )
         mnemonique = None
 
     # Both hidden and required may be a Javascript expression (frontend control).
@@ -273,6 +345,11 @@ def monitoring_field_to_bib_field(
         required_value and not hidden_value and not hidden_is_js and not required_is_js
     )
 
+    # A column of the core table which can not be NULL (e.g. t_observations.cd_nom) must be
+    # filled, unless a default value is given (hidden fields): otherwise the insertion fails.
+    if is_not_nullable_core_column(entity_code, field_name) and field_data.get("value") is None:
+        required_value = True
+
     # Fields defined in a type site configuration only apply to sites of these types:
     # they are checked by a dedicated check (see check_types_site_required_fields)
     # instead of being mandatory for every site.
@@ -280,7 +357,9 @@ def monitoring_field_to_bib_field(
     if required_for_types_site:
         required_value = False
 
-    determined_type_field = determine_field_type(field_data)
+    determined_type_field = get_core_column_field_type(
+        entity_code, field_name, determine_field_type(field_data)
+    )
 
     name_field = field_name
     parent_id_field_name = parent_data.get("id_field_name") if parent_data else None
