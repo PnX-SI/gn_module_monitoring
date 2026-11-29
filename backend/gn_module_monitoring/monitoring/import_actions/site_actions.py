@@ -1,5 +1,14 @@
 from flask import current_app
+import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import ARRAY
+
 from .entity_import_actions_utils import EntityImportActionsUtils
+
+from geonature.core.gn_monitoring.models import cor_module_type
+from geonature.core.imports.checks.errors import ImportCodeError
+from geonature.core.imports.checks.sql.nomenclature import is_source_empty
+from geonature.core.imports.checks.sql.utils import report_erroneous_rows
+from gn_module_monitoring.command.imports.constant import REQUIRED_FOR_TYPES_SITE_KEY
 
 from geonature.core.imports.models import TImports
 
@@ -44,6 +53,7 @@ class SiteImportActions:
     ALTITUDE_MAX_FIELD = "s__altitude_max"
     LINE_NO = "site_line_no"
     ID_INVENTOR_FIELD = "s__id_inventor"
+    TYPES_SITE_FIELD = "s__types_site"
 
     @staticmethod
     def check_sql(imprt: TImports):
@@ -101,12 +111,98 @@ class SiteImportActions:
 
         do_nomenclatures_mapping(imprt, entity, fieldmapped_fields, fill_with_defaults=False)
 
+        SiteImportActions.check_types_site_in_module(imprt)
+        SiteImportActions.check_types_site_required_fields(imprt)
+
         if SiteImportActions.ID_INVENTOR_FIELD in fieldmapped_fields:
             map_observer_matching(imprt, entity, fieldmapped_fields["s__id_inventor"])
 
         EntityImportActionsUtils.check_cd_nom_on_taxonomy_field(
             imprt, SiteImportActions.ENTITY_CODE
         )
+
+    @staticmethod
+    def check_types_site_in_module(imprt: TImports):
+        """
+        Check that the site types of each site are associated to the module.
+
+        Parameters
+        ----------
+        imprt : TImports
+            The import to check.
+
+        Notes
+        -----
+        Site types are TYPE_SITE nomenclatures, set through the content mapping. A site with
+        at least one type which is not associated to the module (``gn_monitoring.cor_module_type``)
+        is reported with a CONDITIONAL_INVALID_DATA error. INVALID_NOMENCLATURE is not used since
+        it is already reported on this column for unmapped values (an import can only have one
+        error of a given type per column and entity).
+        """
+        entity = EntityImportActionsUtils.get_entity(imprt, SiteImportActions.ENTITY_CODE)
+        transient_table = imprt.destination.get_transient_table()
+        types_site_col = transient_table.c[SiteImportActions.TYPES_SITE_FIELD]
+        module_types = sa.select(sa.func.array_agg(cor_module_type.c.id_type_site)).where(
+            cor_module_type.c.id_module == imprt.destination.id_module
+        )
+        report_erroneous_rows(
+            imprt,
+            entity,
+            error_type=ImportCodeError.CONDITIONAL_INVALID_DATA,
+            error_column=SiteImportActions.TYPES_SITE_FIELD,
+            error_comment="Type(s) de site non associé(s) au module",
+            whereclause=sa.and_(
+                transient_table.c[entity.validity_column].is_(True),
+                types_site_col.isnot(None),
+                ~types_site_col.contained_by(
+                    sa.func.coalesce(module_types.scalar_subquery(), sa.text("'{}'::int[]"))
+                ),
+            ),
+        )
+
+    @staticmethod
+    def check_types_site_required_fields(imprt: TImports):
+        """
+        Check the fields required for some site types only.
+
+        Parameters
+        ----------
+        imprt : TImports
+            The import to check.
+
+        Notes
+        -----
+        Fields defined in a type site configuration (see ``id_types_site`` in the field
+        configuration) are only required for sites of these types: they are not mandatory in
+        ``bib_fields`` but flagged with ``REQUIRED_FOR_TYPES_SITE_KEY`` in
+        ``type_field_params``. Sites of these types with an empty value are reported with a
+        MISSING_VALUE error.
+        """
+        entity = EntityImportActionsUtils.get_entity(imprt, SiteImportActions.ENTITY_CODE)
+        transient_table = imprt.destination.get_transient_table()
+        types_site_col = transient_table.c[SiteImportActions.TYPES_SITE_FIELD]
+        for entity_field in entity.fields:
+            field = entity_field.field
+            params = field.type_field_params or {}
+            id_types_site = params.get("id_types_site") or []
+            if not params.get(REQUIRED_FOR_TYPES_SITE_KEY) or not id_types_site:
+                continue
+            if field.source_column not in transient_table.c:
+                continue
+            report_erroneous_rows(
+                imprt,
+                entity,
+                error_type=ImportCodeError.MISSING_VALUE,
+                error_column=field.name_field,
+                error_comment="Champ obligatoire pour ce type de site",
+                whereclause=sa.and_(
+                    transient_table.c[entity.validity_column].is_(True),
+                    is_source_empty(transient_table.c[field.source_column]),
+                    types_site_col.overlap(
+                        sa.cast(sa.literal([int(i) for i in id_types_site]), ARRAY(sa.Integer))
+                    ),
+                ),
+            )
 
     @staticmethod
     def check_dataframe(imprt: TImports, config):
