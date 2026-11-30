@@ -15,7 +15,7 @@ Cette version est l'aboutissement d'une importante refonte technique du module a
 
 - Compatibilité avec SQLAlchemy 2 (#698 par @amandine-sahl, @jacquesfize)
 - Refonte technique du frontend autour de composants génériques (`form-g`, `datatable-g`, `site-form-g`) et suppression des composants et services hérités (`MonitoringObjectService`, `ConfigService`, …) (#524, #645, #646, #650, #669, #696, #697, #707 par @Pierre-Narcisi, @amandine-sahl)
-- Refonte des routes backend :  (#511, #522, #523, #532, #652, #654, #656, #701, #748 par @amandine-sahl, @jacquesfize)
+- Refonte des routes backend : (#511, #522, #523, #532, #652, #654, #656, #701, #748 par @amandine-sahl, @jacquesfize)
   - nouvelles routes GET/POST/PATCH/DELETE pour les groupes de sites, sites, visites, observations et détails d'observation basées sur des schémas Marshmallow
   - harmonisation des routes sous un nouveau préfixe
   - anciennes routes déplacées dans un blueprint `legacy`
@@ -29,19 +29,26 @@ Cette version est l'aboutissement d'une importante refonte technique du module a
 - Ajout d'un bouton pour arrêter le mode de saisie enchaînée (#802 par @jacquesfize)
 - Valeur par défaut des champs de nomenclature (#806 par @amandine-sahl)
 - Documentation : complément et mise en ligne avec docsify (#754, #799, #806 par @jacquesfize, @amandine-sahl)
+- [Import] Amélioration de l'import des nomenclatures et des types de site (#813 par @jacquesfize) :
+  - import des types de site depuis la colonne du fichier source
+  - les champs propres à un type de site ne sont obligatoires que pour les sites de ce type
 
 **🐛 Corrections**
 
 - Correction de l'ajout d'une visite depuis le module générique (#800 par @amandine-sahl)
-- Possibilité de définir des filtres par défaut  (#551, #695 par @amandine-sahl)
+- Possibilité de définir des filtres par défaut (#551, #695 par @amandine-sahl)
 - Correction du tri sur les champs spécifiques de type nomenclature multiple (#794 par @amandine-sahl)
 - Correction du tri sur les listes pour les dates (#548 par @amandine-sahl)
 - Correction de la résolution et de la requête des jeux de données (#753 par @Pierre-Narcisi, @jacquesfize, @amandine-sahl)
 - Correction de la prise en compte du paramètre `keep` pour l’enchaînement des saisies (#673 par @amandine-sahl)
 - Commande d'installation : gestion d'un code de module vide et d'un module déjà installé (#661 par @amandine-sahl)
-- Prise en compte du paramètre `multiple` pour les types de widget `area` et `municipalities` (#607, https://github.com/PnX-SI/GeoNature/pull/4476 par  @Pierre-Narcisi)
+- Prise en compte du paramètre `multiple` pour les types de widget `area` et `municipalities` (#607, https://github.com/PnX-SI/GeoNature/pull/4476 par @Pierre-Narcisi)
 - Import : transformation de la propriété `hidden` en booléen (#693 par @bouttier)
 - Installation : prise en compte du SRID local pour les groupes de sites (#589, #630 par @amandine-sahl)
+- [Import] Corrections de l'import (#813 par @jacquesfize) :
+  - import de visites / observations dans des sites / visites existants
+  - détection des champs obligatoires (colonnes NOT NULL, champs conditionnés par une instruction JS, nomenclatures mises en correspondance)
+  - vérification des champs `taxonomy` avec leur propre liste de taxons
 
 **💻 Développement**
 
@@ -52,11 +59,18 @@ Cette version est l'aboutissement d'une importante refonte technique du module a
 **⚠️ Notes de version**
 
 - Nécessite GeoNature 2.18.0 minimum.
+- Les définitions d'import des protocoles doivent être mises à jour en base de données. Lancez la commande suivante pour chacun de vos sous-modules de suivi dans lesquels vous avez activez l'import :
+
+```sh
+geonature monitorings process_import <nom_module_monitoring> #par ex. "chiro"
+```
+
 - Le paramètre de configuration `PERMISSION_LEVEL` est obsolète et n'est plus utilisé (#748).
 - Les routes de l'API ont été harmonisées sous un nouveau préfixe `/refacto` (ex. `/monitorings/refacto/<module_code>/config`). Les nouveaux développements et outils externes doivent utiliser ces routes.
 - **Rétrocompatibilité** : les anciennes routes sont conservées dans un blueprint `legacy`, sans préfixe et aux mêmes URL qu'auparavant (`/object/...`, `/sites/config`, `/sites_groups/config`, …). Les outils externes qui appellent l'API du module continuent donc de fonctionner sans modification (#701). Ces routes sont dépréciées et seront supprimées dans une prochaine version.
 - **Route de configuration** : l'ancienne route `GET /monitorings/config/<module_code>` est maintenue et renvoie toujours la configuration au format historique (`get_config_old`). La nouvelle route `GET /monitorings/refacto/<module_code>/config` renvoie la configuration au nouveau format utilisé par le frontend (`get_config`).
-- **Widget  de type `area` et `municipalities`** : Si vous aviez le cas particulier d'un champ additionnel de ce type avec la propriété `"multiple": false`, celle-ci n'était pas bien prise en compte (#607). Cela est désormais corrigé et, les données de ce type de champ doivent être modifiées de façon à ne pas stocker les valeurs associées dans des array :
+- **Widget de type `area` et `municipalities`** : Si vous aviez le cas particulier d'un champ additionnel de ce type avec la propriété `"multiple": false`, celle-ci n'était pas bien prise en compte (#607). Cela est désormais corrigé et, les données de ce type de champ doivent être modifiées de façon à ne pas stocker les valeurs associées dans des array :
+
   ```sql
   -- Exemple de mise à jour de la propriété commune_aa de la table gn_monitoring.t_site_complements
   -- Requete à adapter :
@@ -66,18 +80,18 @@ Cette version est l'aboutissement d'une importante refonte technique du module a
     --  - filtre de selection utilisé si plusieurs modules ont la propriété commune_aa avec des définitions différentes
 
   WITH data_to_update AS (
-	SELECT
-		tsc.id_base_site,
-		jsonb_set(
-	        tsc.data,
-	        '{commune_aa}',
-	        CASE
-	            WHEN jsonb_typeof(tsc.data -> 'commune_aa') = 'array' THEN to_jsonb((tsc.data -> 'commune_aa' ->>0 )::int)
-	            ELSE  tsc.data -> 'commune_aa'
-	        END
-	    ) AS data_modifiee, tsc.data
-	FROM gn_monitoring.t_site_complements tsc
-	WHERE tsc.data->>'commune_aa' is not NULL
+  SELECT
+  	tsc.id_base_site,
+  	jsonb_set(
+          tsc.data,
+          '{commune_aa}',
+          CASE
+              WHEN jsonb_typeof(tsc.data -> 'commune_aa') = 'array' THEN to_jsonb((tsc.data -> 'commune_aa' ->>0 )::int)
+              ELSE  tsc.data -> 'commune_aa'
+          END
+      ) AS data_modifiee, tsc.data
+  FROM gn_monitoring.t_site_complements tsc
+  WHERE tsc.data->>'commune_aa' is not NULL
   )
   UPDATE gn_monitoring.t_site_complements tsc SET DATA = data_modifiee
   FROM data_to_update d
