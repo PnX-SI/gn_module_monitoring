@@ -28,6 +28,59 @@ occhab = pytest.importorskip("gn_module_occhab")
 
 from gn_module_occhab.models import OccurenceHabitat, Station
 
+def run_import(client, template_import, content):
+    """
+    Run an import of a CSV content with the same mappings as an import already done.
+
+    Parameters
+    ----------
+    client : flask.testing.FlaskClient
+        The test client.
+    template_import : TImports
+        Import whose destination, field mapping, content mapping and observer mapping are used.
+    content : str
+        The CSV content (``;`` separated).
+
+    Returns
+    -------
+    TImports
+        The finished import.
+    """
+    from io import BytesIO
+    from werkzeug.datastructures import Headers
+    from geonature.core.imports.models import TImports
+    from geonature.core.imports.utils import insert_import_data_in_transient_table
+
+    user = template_import.authors[0]
+    set_logged_user(client, user)
+    r = client.post(
+        url_for("import.upload_file"),
+        data={"file": (BytesIO(content.encode("utf-8")), "import.csv")},
+        headers=Headers({"Content-Type": "multipart/form-data"}),
+    )
+    assert r.status_code == 200, r.data
+    imprt = db.session.get(TImports, r.get_json()["id_import"])
+    r = client.post(
+        url_for("import.decode_file", import_id=imprt.id_import),
+        data={"encoding": "utf-8", "format": "csv", "srid": 4326, "separator": ";"},
+    )
+    assert r.status_code == 200, r.data
+    with db.session.begin_nested():
+        imprt.fieldmapping = template_import.fieldmapping
+        imprt.source_count = insert_import_data_in_transient_table(imprt)
+        imprt.loaded = True
+        imprt.contentmapping = template_import.contentmapping
+        imprt.observermapping = template_import.observermapping
+    r = client.post(url_for("import.prepare_import", import_id=imprt.id_import))
+    assert r.status_code == 200, r.data
+    db.session.refresh(imprt)
+    r = client.post(url_for("import.import_valid_data", import_id=imprt.id_import))
+    assert r.status_code == 200, r.data
+    unset_logged_user(client)
+    db.session.refresh(imprt)
+    return imprt
+
+
 # ######################################################################################
 # Fixtures -- override default values
 # ######################################################################################
@@ -303,6 +356,87 @@ class TestImportMonitoring:
                 )
             )
             == imported_import.statistics["taxa_count"]
+        )
+
+    @pytest.mark.parametrize(
+        "parent_columns, is_valid",
+        [
+            (["uuid_base_site"], True),
+            (["uuid_base_visit"], True),
+            # observations into an existing visit, referenced with the UUID of its site
+            (["uuid_base_site", "uuid_base_visit"], True),
+            # a visit column is mapped: the visit is created, its mandatory fields are required
+            (["uuid_base_site", "uuid_base_visit", "v__meteo"], False),
+        ],
+    )
+    def test_fieldmapping_parent_identifiers_only(
+        self, import_destination, parent_columns, is_valid
+    ):
+        """
+        Parent entities whose mapped columns are only identifiers (UUID of the entity or of its
+        parent) are referenced only: their mandatory fields are not required.
+        """
+        from geonature.core.imports.models import FieldMapping
+
+        observation = db.session.scalars(
+            sa.select(Entity).filter_by(destination=import_destination, code="observation")
+        ).one()
+        mapping = {
+            ef.field.name_field: {"column_src": ef.field.name_field}
+            for ef in observation.fields
+            if ef.field.display and ef.field.mandatory
+        }
+        mapping |= {name: {"column_src": name} for name in parent_columns}
+        if is_valid:
+            FieldMapping.validate_values(mapping, destination=import_destination)
+        else:
+            with pytest.raises(ValueError, match="is a required property"):
+                FieldMapping.validate_values(mapping, destination=import_destination)
+
+    @pytest.mark.parametrize(
+        "autogenerate, import_file_name,fieldmapping_preset_name",
+        [(False, "valid_hierarchy_comma.csv", None)],
+    )
+    def test_import_children_of_existing_entities(
+        self, client, imported_import, override_in_importfile
+    ):
+        """
+        Visits and observations are added to sites and visits imported before, which are only
+        referenced by their UUID: the other columns of the site and of the visit are mapped but
+        empty, and are not reported as missing.
+        """
+        content = (Path(__file__).parent / "files" / "children_of_existing_entities.csv").read_text()
+        for before, after in override_in_importfile.items():
+            content = content.replace(before, after)
+
+        imprt = run_import(client, imported_import, content)
+
+        assert_import_errors(imprt, set([]))
+        assert imprt.statistics.get("site_count", 0) == 0
+        assert imprt.statistics["visit_count"] == 1
+        assert imprt.statistics["observation_count"] == 3
+
+        existing_site = db.session.scalars(
+            sa.select(TBaseSites).where(
+                TBaseSites.uuid_base_site == "550e8400-e29b-41d4-a716-446655440002"
+            )
+        ).one()
+        new_visit = db.session.scalars(
+            sa.select(TBaseVisits).where(TBaseVisits.id_import == imprt.id_import)
+        ).one()
+        assert new_visit.id_base_site == existing_site.id_base_site
+        existing_visit = db.session.scalars(
+            sa.select(TBaseVisits).where(
+                TBaseVisits.uuid_base_visit == "24ff384e-4af7-482c-bf6a-d10c2eb0eb94"
+            )
+        ).one()
+        id_visits = db.session.scalars(
+            sa.select(TObservations.id_base_visit).where(
+                TObservations.id_import == imprt.id_import
+            )
+        ).all()
+        assert sorted(id_visits) == sorted(
+            [new_visit.id_base_visit] * 2 + [existing_visit.id_base_visit]
         )
 
     @pytest.mark.parametrize(
