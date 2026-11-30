@@ -2,7 +2,7 @@
 serialiser
 """
 
-from flask import current_app, g
+from flask import g
 
 from marshmallow import EXCLUDE
 
@@ -13,11 +13,13 @@ from geonature.core.gn_monitoring.models import (
     TIndividuals,
 )
 from geonature.core.gn_monitoring.schema import TMarkingEventSchema
+from gn_module_monitoring.constants import PERMISSION_OBJECT_CODES
 from gn_module_monitoring.utils.utils import to_int
 from gn_module_monitoring.routes.data_utils import id_field_name_dict
 from gn_module_monitoring.utils.routes import get_objet_with_permission_boolean
 from gn_module_monitoring.monitoring.models import PermissionModel, TMonitoringModules
 from gn_module_monitoring.monitoring.base import MonitoringObjectBase, monitoring_definitions
+from gn_module_monitoring.utils.routes import process_json_data_nomenclature
 from gn_module_monitoring.monitoring.schemas import (
     MonitoringModuleSchema,
     MonitoringSitesSchema,
@@ -106,6 +108,15 @@ class MonitoringObjectSerializer(MonitoringObjectBase):
             properties["data"] = data
         else:
             properties["data"] = {}
+
+        # Cas des nomenclatures
+        # On ajoute la propriété _label_mon_champ
+        # Modification réalisé ici pour des questions de legacy avec l'application mobile
+        properties = process_json_data_nomenclature(
+            self.config().get(self._object_type).get("specific"),
+            properties,
+        )
+
         # On ajoute les propriétés associées aux types de site qui ne sont ni dans le schema specific ni dans generic ou appartenant au modèle
         prop_remaining_to_check = list(properties.keys())
 
@@ -125,9 +136,7 @@ class MonitoringObjectSerializer(MonitoringObjectBase):
         scope = get_scopes_by_action(
             id_role=g.current_user.id_role,
             module_code=self._module_code,
-            object_code=current_app.config["MONITORINGS"].get("PERMISSION_LEVEL", {})[
-                children_type
-            ],
+            object_code=PERMISSION_OBJECT_CODES[children_type],
         )["R"]
         if getattr(childs_model, "has_instance_permission", None) or scope < 3:
             childs_model = [
@@ -158,9 +167,7 @@ class MonitoringObjectSerializer(MonitoringObjectBase):
             scope = get_scopes_by_action(
                 id_role=g.current_user.id_role,
                 module_code=self._module_code,
-                object_code=current_app.config["MONITORINGS"].get("PERMISSION_LEVEL", {})[
-                    children_type
-                ],
+                object_code=PERMISSION_OBJECT_CODES[children_type],
             )
             children_of_type = []
 
@@ -189,9 +196,7 @@ class MonitoringObjectSerializer(MonitoringObjectBase):
             cruved_item_dict = get_objet_with_permission_boolean(
                 list_model,
                 module_code=self._module_code,
-                object_code=current_app.config["MONITORINGS"].get("PERMISSION_LEVEL", {})[
-                    self._object_type
-                ],
+                object_code=PERMISSION_OBJECT_CODES[self._object_type],
             )
             for cruved_item in cruved_item_dict:
                 if self._id == cruved_item[id_name]:
@@ -226,17 +231,11 @@ class MonitoringObjectSerializer(MonitoringObjectBase):
             # Si l'objet est un enfant on ne serialize que les attributs utilisés dans les data list
             display_properties = module_config[self._object_type]["display_list"]
             # liste des propriétés "génériques"
-            display_generic = [
-                k
-                for k in display_properties
-                if k in module_config[self._object_type]["generic"].keys()
-            ]
+            schema_generic = self.config_schema("generic")
+            display_generic = [k for k in display_properties if k in schema_generic]
             # liste des propriétés "spécifique"
-            display_specific = [
-                k
-                for k in display_properties
-                if k in module_config[self._object_type]["specific"].keys()
-            ]
+            schema_specific = self.config_schema("specific")
+            display_specific = [k for k in display_properties if k in schema_specific]
             if hasattr(self._model, "data"):
                 display_generic.append("data")
             display_generic.append(self.config_param("id_field_name"))

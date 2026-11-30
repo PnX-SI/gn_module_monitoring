@@ -41,17 +41,19 @@
   >
     <mat-tab
       *ngFor="let objType of dataTableObjData | keyvalue; let i = index"
-      label="{{ dataTableConfig[i].template['labelList'] }} {{
-        displayNumber(dataTableConfig[i].objectType)
-      }}"
+      label="{{ dataTableConfig[i].labelList }} {{ displayNumber(dataTableConfig[i].objectType) }}"
     >
       <ng-template matTabContent>
         <div class="btn-height">
           <div class="btn-float-right">
             <button
               mat-mini-fab
+              [matBadge]="filterCount()"
+              [matBadgeHidden]="filterCount() === 0"
+              matBadgePosition="after"
+              matBadgeColor="danger"
               color="accent"
-              class="ml-2 mb-2"
+              class="ml-2 mb-2 mt-2"
               (click)="displayFilter = !displayFilter"
               matTooltip="{{ displayFilter ? 'Cacher' : 'Afficher' }} les filtres"
             >
@@ -61,30 +63,31 @@
               ></i>
             </button>
             <pnx-import-button
-              *ngIf="importAvailable"
+              *ngIf="isEntityAvailableToImport(activetabType)"
               [moduleCode]="moduleCode"
-              [objectType]="objectType"
+              [objectType]="getPermissionCode(activetabType)"
               [properties]="getImportProperties()"
             ></pnx-import-button>
+            <!-- Si c'est une visite et que le module est générique alors affichage d'un template spécifique -->
             <ng-template
-              [ngIf]="activetabType != 'visit'"
+              [ngIf]="!(activetabType === 'visit' && moduleCode === 'generic')"
               [ngIfElse]="chooseProtocol"
             >
               <!-- TODO Revoir pour les droits pour pouvoir créer un groupe de site avec anciennement:  *ngIf=obj.moduleCode && (currentUser['cruved_object'][child0.objectType] || currentUser['cruved']).C >= child0.cruved('C')" -->
               <button
                 mat-raised-button
-                [disabled]="!canCreateObj"
+                [disabled]="!dataTableConfig[i].canCreateObj"
                 color="primary"
-                [ngClass]="{ isDisableBtn: !canCreateObj }"
+                [ngClass]="{ isDisableBtn: !dataTableConfig[i].canCreateObj }"
                 class="btn btn-success float-right"
-                (click)="canCreateObj ? navigateToAddObj() : null"
-                [matTooltip]="canCreateObj ? null : toolTipNotAllowed"
+                (click)="dataTableConfig[i].canCreateObj ? navigateToAddObj() : null"
+                [matTooltip]="dataTableConfig[i].canCreateObj ? null : dataTableConfig[i].canCreateObjTooltip | translate"
               >
                 <i
                   class="fa fa-plus"
                   aria-hidden="true"
                 ></i>
-                {{ dataTableConfig[i].addObjLabel }}
+                {{ 'Actions.Add' | translate }}
               </button>
             </ng-template>
 
@@ -104,6 +107,7 @@
               [footerHeight]="50"
               [rowHeight]="40"
               [externalPaging]="true"
+              [externalSorting]="true"
               [count]="page.count"
               [offset]="page.page"
               [limit]="page.limit"
@@ -132,7 +136,7 @@
                   <a
                     class="nav-link link cell-link"
                     (click)="navigateToDetail(row)"
-                    matTooltip="{{ dataTableConfig[i].seeObjLabel }}"
+                    matTooltip="{{ 'Detail' | translate }}"
                   >
                     <i
                       class="fa fa-eye"
@@ -140,75 +144,61 @@
                     ></i>
                   </a>
                   <!-- TODO Action Column :  Changer ngIf, click function, matTooltip // voir comment adapter à ce qu'il y avait avant :  *ngIf="child0.child0()"" et dans la function `child0.child0().labelArtUndef(true)` -->
-
-                  <ng-template
-                    [ngIf]="!(dataTableConfig[i].childType == 'visit')"
-                    [ngIfElse]="chooseProtocolPopup"
-                  >
-                    <ng-container *ngIf="!(dataTableConfig[i].childType == 'observation')">
-                      <a
-                        [ngClass]="{ isDisableBtn: !canCreateChild }"
-                        class="nav-link link cell-link"
-                        (click)="
-                          canCreateChild ? navigateToAddChildren(null, row, obj?.siteId) : null
-                        "
-                        [matTooltip]="
-                          canCreateChild ? dataTableConfig[i].addChildLabel : toolTipNotAllowed
-                        "
-                      >
-                        <i
-                          [ngClass]="{ isDisableIcon: !canCreateChild }"
-                          class="fa fa-plus"
-                          aria-hidden="true"
-                        ></i>
-                      </a>
-                    </ng-container>
-                  </ng-template>
-                  <ng-template #chooseProtocolPopup>
-                    <option-list-btn
-                      placeholder="Sélectionner le protocole"
-                      label="{{ 'Monitoring.Sites.addVisit' | translate }}"
-                      [iconOrButton]="icon"
-                      [canCreateChild]="canCreateChild"
-                      [item]="row"
-                      (onDeployed)="addChildrenVisit(row)"
-                      (onSaved)="saveOptionChild($event)"
-                    ></option-list-btn>
-                  </ng-template>
+                  <span *ngIf="dataTableConfig[i].childType !== null">
+                    <ng-template
+                      [ngIf]="dataTableConfig[i].childType == 'visit' && moduleCode == 'generic'"
+                      [ngIfElse]="addChildrenTemplate"
+                    >
+                      <option-list-btn
+                        placeholder="{{ dataTableConfig[i].childType }}"
+                        label="{{ 'Monitoring.Sites.addVisit' | translate }}"
+                        [iconOrButton]="icon"
+                        [canCreateChild]="dataTableConfig[i].canCreateChild && canDoAction('C').status"
+                        [item]="row"
+                        (onDeployed)="addChildrenVisit(row)"
+                        (onSaved)="saveOptionChild(row, $event)"
+                      ></option-list-btn>
+                    </ng-template>
+                    <ng-template #addChildrenTemplate>
+                      <ng-container>
+                        <a
+                          [ngClass]="{ isDisableBtn: !canDoChildrenAction('C', row).status}"
+                          class="nav-link link cell-link"
+                          (click)="canDoChildrenAction('C', row).status ? navigateToAddChildren(null, row, obj?.siteId) : null"
+                          [matTooltip]="(canDoChildrenAction('C', row).status ? labelAdd : canDoChildrenAction('C', row).reason) | translate"
+                        >
+                          <i
+                            [ngClass]="{ isDisableIcon: !canDoChildrenAction('C', row).status }"
+                            class="fa fa-plus"
+                            aria-hidden="true"
+                          ></i>
+                        </a>
+                      </ng-container>
+                    </ng-template>
+                  </span>
                   <!--  -->
                   <a
-                    [ngClass]="{ isDisableBtn: !canDoAction('U', row)}"
+                    [ngClass]="{ isDisableBtn: !canDoChildrenAction('U', row).status}"
                     class="nav-link link cell-link"
-                    (click)="canDoAction('U', row) ? editSelectedItem(row) : null"
-                    [matTooltip]="
-                      tooltipAction('U', row, dataTableConfig[i].editObjLabel)
-                    "
+                    (click)="canDoChildrenAction('U', row).status ? editSelectedItem(row) : null"
+                    [matTooltip]="(canDoChildrenAction('U', row).status ? labelEdit : canDoChildrenAction('U', row).reason) | translate"
                   >
                     <i
-                      [ngClass]="{ isDisableIcon: !canDoAction('U', row) }"
+                      [ngClass]="{ isDisableIcon: !canDoChildrenAction('U', row).status }"
                       class="fa fa-edit"
                       aria-hidden="true"
                     ></i>
                   </a>
                   <!-- On ne peut supprimer un objet que s'il n'a pas d'enfant -->
-                  <ng-container
-                    *ngIf="
-                      (row['nb_sites'] ||
-                        0 + row['nb_visits'] ||
-                        0 + row['nb_observations'] ||
-                        0) == 0
-                    "
-                  >
+                  <ng-container>
                     <a
-                      [ngClass]="{ isDisableBtn: !canDoAction('D', row) }"
+                      [ngClass]="{ isDisableBtn: !canDoChildrenAction('D', row).status }"
                       class="nav-link link cell-link"
-                      (click)="canDoAction('D', row)  ? alertMessage(row) : null"
-                      [matTooltip]="
-                        tooltipAction('D', row, dataTableConfig[i].deleteObjLabel)
-                      "
+                      (click)="canDoChildrenAction('D', row).status ? alertMessage(row) : null"
+                      [matTooltip]="(canDoChildrenAction('D', row).status ? labelDelete : canDoChildrenAction('D', row).reason) | translate"
                     >
                       <i
-                        [ngClass]="{ isDisableIcon: !canDoAction('D', row)  }"
+                        [ngClass]="{ isDisableIcon: !canDoChildrenAction('D', row).status  }"
                         class="fa fa-trash"
                         aria-hidden="true"
                       ></i>

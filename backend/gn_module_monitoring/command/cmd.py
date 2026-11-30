@@ -13,18 +13,22 @@ from geonature.core.imports.models import Destination
 from gn_module_monitoring.monitoring.models import TMonitoringModules
 from gn_module_monitoring.modules.repositories import get_simple_module
 from gn_module_monitoring.config.repositories import get_config
-from gn_module_monitoring.config.utils import monitoring_module_config_path
+from gn_module_monitoring.config.utils import (
+    get_monitoring_module,
+    is_module_configured,
+    monitoring_module_config_path,
+)
 from gn_module_monitoring.command.nomenclature import add_nomenclature
 from gn_module_monitoring.command.permissions import process_available_permissions
 from gn_module_monitoring.command.sql import process_sql_files
 from gn_module_monitoring.command.utils import (
     available_modules,
     installed_modules,
-    is_module_configured,
     process_module_import,
     process_update_module_import,
     remove_monitoring_module,
     validate_json_file_protocol,
+    check_module_code_name,
 )
 
 
@@ -49,7 +53,7 @@ def cmd_process_sql(module_code):
 
 
 @click.command("install")
-@click.argument("module_code", type=str, required=False, default="")
+@click.argument("module_code", type=str, required=False, default=None)
 @with_appcontext
 def cmd_install_monitoring_module(module_code):
     """
@@ -64,7 +68,22 @@ def cmd_install_monitoring_module(module_code):
     # module_config_dir_path = Path(module_config_dir_path)
     # module_code = module_code or module_config_dir_path.name
 
-    module_config_dir_path = monitoring_module_config_path(module_code)
+    # Check module code_name
+    module_code = None if module_code in ("", None) else module_code
+    module_config_dir_path = ""
+    if module_code and not check_module_code_name(module_code):
+        click.secho(
+            f"Le nom du module {module_code} n'est pas valide !",
+            fg="red",
+        )
+        return
+
+    if module_code in [module["module_code"] for module in installed_modules()]:
+        click.secho(f"Le module {module_code} est déjà installé !\n")
+        return
+
+    if module_code:
+        module_config_dir_path = monitoring_module_config_path(module_code)
 
     if not (module_code and (module_config_dir_path / "module.json").is_file()):
         if module_code:
@@ -93,6 +112,7 @@ def cmd_install_monitoring_module(module_code):
         return
 
     module_monitoring = get_simple_module("module_code", "MONITORINGS")
+    from gn_module_monitoring.config.repositories import get_config
 
     config = get_config(module_code, force=True)
 
@@ -179,8 +199,20 @@ def cmd_add_update_import_on_protocole(module_code):
         )
 
     config = get_config(module_code, force=True)
+    # Vérification de la conformité des fichier json
+    success, errors = validate_json_file_protocol(module_code)
+    if not success:
+        click.echo("Erreurs détectées dans les fichiers de configuration:")
+        for error in errors:
+            click.echo(f"- {error}")
+        click.echo("Mise à jour de l'import annulée")
+        return
 
-    if not is_module_configured(module_code):
+    if not is_module_configured(get_monitoring_module(module_code)):
+        click.secho(
+            f"Le module {module_code} n'est pas configuré ! ",
+            fg="red",
+        )
         return
 
     module_monitoring = get_simple_module("module_code", "MONITORINGS")
@@ -211,9 +243,7 @@ def cmd_add_update_import_on_protocole(module_code):
                 if state:
                     click.secho(f"Module {module_code} mis à jour", fg="green")
                 else:
-                    click.secho(
-                        f"La mise à jour du module {module_code} a était annulée", fg="red"
-                    )
+                    click.secho(f"La mise à jour du module {module_code} à été annulée", fg="red")
             except Exception:
                 return
             return

@@ -22,12 +22,12 @@ import { DataTableService } from '../../services/data-table.service';
 import { Utils } from '../../utils/utils';
 import { SelectObject } from '../../interfaces/object';
 import { CommonService } from '@geonature_common/service/common.service';
-import { TPermission } from '../../types/permission';
-import { ObjectsPermissionMonitorings } from '../../enum/objectPermission';
 import { IdataTableObjData } from '../../interfaces/geom';
 import { getImportProperties } from '../../utils/import';
 import { HttpClient } from '@angular/common/http';
-import { ConfigService } from '../../services/config.service';
+import { ConfigServiceG } from '../../services/config-g.service';
+import { ObjectType } from '../../enum/objecttype';
+import { ObjectPermission } from '../../enum/objectPermission';
 import { ActionService } from '@geonature/services/action.service';
 
 interface ItemObjectTable {
@@ -46,18 +46,29 @@ type ItemsObjectTable = { [key: string]: ItemObjectTable[] };
 })
 export class MonitoringDatatableGComponent implements OnInit {
   @Input() rows;
-  @Input() colsname: IColumn[];
   @Input() page: IPage = { count: 0, limit: 0, page: 0 };
   @Input() obj;
+  @Input() parentPath: ObjectType;
+  @Input() parentObject = {};
   @Input() moduleCode: string = 'generic'; // Code du module courant
   // Objet contenant les données des éléments à afficher dans les tableaux
   @Input() dataTableObjData: IdataTableObjData;
   // Array d'objets contenant la configuration éléments à afficher dans les tableaux
-  @Input() dataTableConfig: [{ objectType: string; childType: string; label: string; config: any }];
+  @Input() dataTableConfig: [
+    {
+      objectType: string;
+      childType: string;
+      label: string;
+      config: any;
+      canCreateObj?: boolean;
+      canCreateChild?: boolean;
+      description_field_name?: string;
+      defaultFilters?: { [key: string]: string };
+    },
+  ];
   @Input() currentUser;
-  @Input() permission: TPermission;
   @Input() bDeleteModalEmitter: EventEmitter<boolean>;
-  @Input() parentPath: string;
+
   @Input() activetabIndex: number = 0;
 
   @Output() rowStatusChange = new EventEmitter<Object>();
@@ -94,13 +105,13 @@ export class MonitoringDatatableGComponent implements OnInit {
   // Selected rows in the table for deletion
   rowDeleted;
 
-  canCreateObj: boolean;
-  canCreateChild: boolean;
-
   toolTipNotAllowed: string = TOOLTIPMESSAGEALERT;
 
   activetabType: string;
-  public importAvailable = false;
+
+  labelEdit: string;
+  labelDelete: string;
+  labelAdd: string;
 
   @ViewChild(DatatableComponent) table: DatatableComponent;
   @ViewChild('actionsTemplate') actionsTemplate: TemplateRef<any>;
@@ -109,16 +120,19 @@ export class MonitoringDatatableGComponent implements OnInit {
   constructor(
     private _dataTableService: DataTableService,
     private _commonService: CommonService,
-    private _configService: ConfigService,
-    private translate: TranslateService,
+    private _configServiceG: ConfigServiceG,
+    public _translate: TranslateService,
     private httpClient: HttpClient,
     private actionService: ActionService
   ) {}
 
   ngOnInit() {
+    this.labelEdit = this._translate.instant('Actions.Edit');
+    this.labelDelete = this._translate.instant('Actions.Delete');
+    this.labelAdd = this._translate.instant('Actions.Add');
+
     this.subscribeToParentEmitter();
     this.initDatatable();
-    this.isImportDestinationAvailable();
   }
 
   subscribeToParentEmitter(): void {
@@ -130,11 +144,6 @@ export class MonitoringDatatableGComponent implements OnInit {
   }
 
   initDatatable() {
-    // IF prefered  observable compare to ngOnChanges   uncomment this:
-    // this._dataTableService.currentCols.subscribe(newCols => { this.columns = newCols })
-    // this._objService.currentObjectType.subscribe((newObjType) => {
-    //   this.objectType = newObjType;
-    // });
     // Initialisation des filtres
     this.clearFilters();
     this.filterSubject.pipe(debounceTime(500)).subscribe(() => {
@@ -146,15 +155,13 @@ export class MonitoringDatatableGComponent implements OnInit {
     this.activetabIndex = tab.index;
     // Réinitialisation des données selectés
     this.activetabType = this.dataTableConfig[tab.index].objectType;
-    this.columns =
-      this.dataTableObjData[this.activetabType].rows.length > 0
-        ? this._dataTableService.colsTable(this.dataTableObjData[this.activetabType].columns)
-        : null;
+    this.columns = this._dataTableService.colsTable(
+      this.dataTableObjData[this.activetabType].columns
+    );
     this.rows = this.dataTableObjData[this.activetabType].rows;
     this.page = this.dataTableObjData[this.activetabType].page;
     this.objectsStatusChange.emit(this.reInitStatut());
     this.tabChanged.emit(this.activetabType);
-    this.initPermissionAction();
   }
 
   initSort() {
@@ -224,6 +231,12 @@ export class MonitoringDatatableGComponent implements OnInit {
     this.onFilter.emit({ filters: this.filters, tabObj: this.activetabType });
   }
 
+  filterCount() {
+    const countFilters = Object.keys(this.filters || {}).filter(
+      (k) => k !== 'sort' && k !== 'sort_dir'
+    ).length;
+    return countFilters;
+  }
   onRowClick(event) {
     if (!(event && event.type === 'click')) {
       return;
@@ -238,51 +251,10 @@ export class MonitoringDatatableGComponent implements OnInit {
     }
   }
 
-  saveOptionChild($event: SelectObject) {
-    this.saveOptionChildren.emit($event);
-  }
-
-  initPermissionAction() {
-    let objectType: ObjectsPermissionMonitorings | string;
-    let objectTypeChild: ObjectsPermissionMonitorings | string;
-    switch (this.activetabType) {
-      case 'sites_group':
-        objectType = ObjectsPermissionMonitorings.MONITORINGS_GRP_SITES;
-        objectTypeChild = ObjectsPermissionMonitorings.MONITORINGS_SITES;
-        this.canCreateChild = this.permission[objectTypeChild].canCreate ? true : false;
-        break;
-      case 'site':
-        objectType = ObjectsPermissionMonitorings.MONITORINGS_SITES;
-        objectTypeChild = ObjectsPermissionMonitorings.MONITORINGS_VISITES;
-        this.canCreateChild = this.permission[objectTypeChild].canCreate ? true : false;
-        // Cas du module générique (moduleCode = 'generic')
-        //  Il n'y a pas de permissions pour les visites,
-        //  elles sont créées dans le contexte d'un module
-        // Par défaut : création autorisée mais seul les modules où l'utilisateur a le droit de créer des visites
-        //  seront afficher dans le menu déroulant
-        if (this.moduleCode === 'generic') this.canCreateChild = true;
-        break;
-      case 'individual':
-        objectType = ObjectsPermissionMonitorings.MONITORINGS_INDIVIDUALS;
-        objectTypeChild = ObjectsPermissionMonitorings.MONITORINGS_MARKINGS;
-        this.canCreateChild = this.permission[objectTypeChild].canCreate ? true : false;
-        break;
-      case 'visit':
-        objectType = 'visit';
-        objectTypeChild = ObjectsPermissionMonitorings.MONITORINGS_VISITES;
-        this.canCreateObj = true;
-        this.canCreateChild = this.permission[objectTypeChild].canCreate ? true : false;
-        break;
-      default:
-        objectType = 'undefined';
-        objectTypeChild = 'undefined';
-        this.canCreateObj = false;
-        this.canCreateChild = false;
-    }
-
-    if (!['undefined', 'visit'].includes(objectType)) {
-      this.canCreateObj = this.permission[objectType].canCreate ? true : false;
-    }
+  saveOptionChild($row, $event: SelectObject) {
+    // Uniquement pour les visites ?
+    // Voir si possiblement factorisable
+    this.saveOptionChildren.emit({ ...$row, ...{ moduleCode: $event['id'] } });
   }
 
   ngOnDestroy() {
@@ -291,12 +263,6 @@ export class MonitoringDatatableGComponent implements OnInit {
       this.subscription.unsubscribe();
     }
   }
-
-  // tooltip(column) {
-  //   return this.child0.template.fieldDefinitions[column.prop]
-  //     ? column.name + " : " + this.child0.template.fieldDefinitions[column.prop]
-  //     : column.name;
-  // }
 
   ngOnChanges(changes: SimpleChanges) {
     if (changes.activetabIndex) {
@@ -315,7 +281,11 @@ export class MonitoringDatatableGComponent implements OnInit {
   }
 
   private clearFilters() {
-    this.filters = {};
+    // S'il n'y a pas de config pour la tab actuelle, on ne fait rien
+    if (this.dataTableConfig[this.activetabIndex] === undefined) {
+      return;
+    }
+    this.filters = this.dataTableConfig[this.activetabIndex].defaultFilters || {};
     this.initSort();
   }
 
@@ -330,12 +300,10 @@ export class MonitoringDatatableGComponent implements OnInit {
 
       this.activetabType = this.dataTableConfig[this.activetabIndex].objectType;
       const dataTable = this.dataTableObjData[this.activetabType];
-      this.columns =
-        dataTable.rows.length > 0 ? this._dataTableService.colsTable(dataTable.columns) : null;
+      this.columns = this._dataTableService.colsTable(dataTable.columns);
 
       this.rows = dataTable.rows;
       this.page = dataTable.page;
-      this.initPermissionAction();
     }
   }
 
@@ -346,7 +314,6 @@ export class MonitoringDatatableGComponent implements OnInit {
     const dataTable = this.dataTableObjData[this.activetabType];
     this.rows = dataTable.rows || [];
     this.page = dataTable.page;
-    this.initPermissionAction();
   }
 
   addChildrenVisit(selected) {
@@ -355,6 +322,8 @@ export class MonitoringDatatableGComponent implements OnInit {
 
   navigateToAddChildren(_, row) {
     row['object_type'] = this.dataTableConfig[this.activetabIndex]['childType'];
+    // type de la ligne, parent de l'objet à créer
+    row['parent_object_type'] = this.dataTableConfig[this.activetabIndex]['objectType'];
     this.onAddChildren.emit(row);
   }
 
@@ -367,26 +336,29 @@ export class MonitoringDatatableGComponent implements OnInit {
     this.onDetailsRow.emit(row);
   }
 
-  canDoAction(action: 'D' | 'U', row: any): boolean {
-    const af_closed = row.af_opened === false;
-    return this.actionService.isActionAllowed(row.cruved, !af_closed, action);
+  canDoAction(action: 'D' | 'U' | 'C'): boolean {
+    return this.obj.functional_cruved.object[action];
   }
 
-  tooltipAction(action: 'D' | 'U', row: any, default_message: string): string {
-    if (this.canDoAction(action, row)) {
-      return default_message;
-    }
-    const af_closed = row.af_opened === false;
-    return this.actionService.getActionTooltip(
-      row.cruved,
-      !af_closed,
-      action,
-      'Monitoring',
-      undefined,
-      undefined,
-      this.translate
-    );
+  canDoChildrenAction(action: 'D' | 'U' | 'C', row: any): boolean {
+    return row.functional_cruved.children[action];
   }
+
+  // tooltipAction(action: 'D' | 'U' | 'C', row: any, default_message: string): string {
+  //   if (this.canDoAction(action, row)) {
+  //     return default_message;
+  //   }
+  //   const af_closed = row.af_opened === false;
+  //   return this.actionService.getActionTooltip(
+  //     row.cruved,
+  //     !af_closed,
+  //     action,
+  //     'Monitoring',
+  //     undefined,
+  //     undefined,
+  //     this._translate
+  //   );
+  // }
 
   editSelectedItem(row) {
     row['id'] = row.pk;
@@ -394,7 +366,6 @@ export class MonitoringDatatableGComponent implements OnInit {
   }
 
   msgToaster(action) {
-    // return `${action} ${this.obj.labelDu()} ${this.obj.description()} effectuée`.trim();
     return `${action}  effectuée`.trim();
   }
 
@@ -408,23 +379,32 @@ export class MonitoringDatatableGComponent implements OnInit {
   alertMessage(row) {
     row['id'] = row[row.pk];
     this.rowDeleted = row;
-    const varNameObjet = this.dataTableConfig[this.activetabIndex].config.description_field_name;
+
+    const varNameObjet = this.dataTableConfig[this.activetabIndex].description_field_name;
 
     this.rowDeleted['name_object'] = row[varNameObjet];
     this.bDeleteModal = true;
   }
 
   getImportProperties() {
-    return getImportProperties(this.obj);
+    return getImportProperties(this.parentPath, this.parentObject);
+  }
+
+  isEntityAvailableToImport(entity: string) {
+    return ['site', 'visit', 'observation'].includes(entity);
   }
 
   isImportDestinationAvailable() {
     // TODO removed when 2.17.1 is released
-    this.httpClient
-      .get(this._configService.backendUrl() + '/import/destinations/C')
-      .subscribe((data: any) => {
-        this.importAvailable =
-          data.filter((destination: any) => destination.code == this.moduleCode).length > 0;
-      });
+    // this.httpClient
+    //   .get(this._configServiceG.backendUrl() + '/import/destinations/C')
+    //   .subscribe((data: any) => {
+    //     this.importAvailable =
+    //       data.filter((destination: any) => destination.code == this.moduleCode).length > 0;
+    //   });
+  }
+
+  getPermissionCode(type_: string): string {
+    return ObjectPermission[type_ as keyof typeof ObjectPermission];
   }
 }

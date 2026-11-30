@@ -13,22 +13,20 @@ import { I18nService } from '@geonature/shared/translate/i18n-service';
 
 // Service
 import { DataMonitoringObjectService } from './services/data-monitoring-object.service';
+import { NavigationService } from './services/navigation.service';
 import { DataUtilsService } from './services/data-utils.service';
 import { CacheService } from './services/cache.service';
-import { MonitoringObjectService } from './services/monitoring-object.service';
-import { ConfigService } from './services/config.service';
+
+import { ConfigServiceG } from './services/config-g.service';
 
 // Component
 import { BreadcrumbsComponent } from './components/breadcrumbs/breadcrumbs.component';
 import { ModulesComponent } from './components/modules/modules.component';
-import { MonitoringObjectComponent } from './components/monitoring-object/monitoring-object.component';
 import { DrawFormComponent } from './components/draw-form/draw-form.component';
 import { ModalMsgComponent } from './components/modal-msg/modal-msg.component';
-import { MonitoringMapComponent } from './components/monitoring-map/monitoring-map.component';
-import { MonitoringFormComponent } from './components/monitoring-form/monitoring-form.component';
-import { MonitoringListComponent } from './components/monitoring-lists/monitoring-lists.component';
-import { MonitoringPropertiesComponent } from './components/monitoring-properties/monitoring-properties.component';
-import { MonitoringDatatableComponent } from './components/monitoring-datatable/monitoring-datatable.component';
+import { MonitoringFormGComponent } from './components/monitoring-form-g/monitoring-form-g.component';
+import { MonitoringSiteFormGComponent } from './components/monitoring-site-form-g/monitoring-site-form-g.component';
+import { MonitoringFormGLayoutComponent } from './components/monitoring-form-g-layout/monitoring-form-g-layout.component';
 import { MonitoringDatatableGComponent } from './components/monitoring-datatable-g/monitoring-datatable-g.component';
 
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
@@ -37,11 +35,15 @@ import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatSelectModule } from '@angular/material/select';
 import { MatInputModule } from '@angular/material/input';
 import { MatChipsModule } from '@angular/material/chips';
-import { MonitoringSitesGroupsComponent } from './components/monitoring-sitesgroups/monitoring-sitesgroups.component';
+import { MonitoringModuleDetailComponent } from './components/monitoring-module-detail/monitoring-module-detail.component';
 import { DataTableService } from './services/data-table.service';
 import { MonitoringPropertiesGComponent } from './components/monitoring-properties-g/monitoring-properties-g.component';
 import { GeoJSONService } from './services/geojson.service';
 import { MonitoringSitesgroupsDetailComponent } from './components/monitoring-sitesgroups-detail/monitoring-sitesgroups-detail.component';
+import { MonitoringVisitsDetailComponent } from './components/monitoring-visits-detail/monitoring-visits-detail.component';
+import { MonitoringVisitsCreateComponent } from './components/monitoring-visits-create/monitoring-visits-create.component';
+import { MonitoringObservationsDetailComponent } from './components/monitoring-observations-detail/monitoring-observations-detail.component';
+import { MonitoringObservationsCreateComponent } from './components/monitoring-observations-create/monitoring-observations-create.component';
 
 import { MonitoringMapListComponent } from './components/monitoring-map-list/monitoring-map-list.component';
 import { FormService } from './services/form.service';
@@ -52,7 +54,11 @@ import {
   SitesService,
   ApiGeomService,
   VisitsService,
+  ObservationsService,
   IndividualsService,
+  ModuleService,
+  ObservationDetailsService,
+  MarkingsService,
 } from './services/api-geom.service';
 import { MonitoringSitesGroupsCreateComponent } from './components/monitoring-sitesgroups-create/monitoring-sitesgroups-create.component';
 import { MonitoringSitesCreateComponent } from './components/monitoring-sites-create/monitoring-sites-create.component';
@@ -62,51 +68,97 @@ import { OptionListButtonComponent } from './components/option-list-btn/option-l
 import { MatErrorMessagesDirective } from './utils/matErrorMessages.directive';
 import { SitesGroupsResolver } from './resolver/sites-groups.resolver';
 import { CreateSiteResolver } from './resolver/create-site.resolver';
-import { ObjectsPermissionMonitorings } from './enum/objectPermission';
 
 import { Popup } from './utils/popup';
 import { ListService } from './services/list.service';
-import { CreateSitesGroupsResolver } from './resolver/create-sites-groups-resolver';
+import { CreateFormResolver } from './resolver/create-form-resolver';
 import { DetailSitesGroupsResolver } from './resolver/detail-sites-groups-resolver';
+import { DetailVisitsResolver } from './resolver/detail-visits-resolver';
+import { DetailObservationsResolver } from './resolver/detail-observations-resolver';
 import { DetailSitesResolver } from './resolver/detail-sites-resolver';
 import { MapListResolver } from './resolver/map-list-resolver';
+import { ModuleConfigResolver } from './resolver/config.resolver';
+import { ModuleConfiguredGuard } from './resolver/module-configured.guard';
+import { ModulePermissionGuard } from './resolver/module-permission.guard';
 import { ImportButtonComponent } from '@geonature/shared/importButton/import-button.component';
+import { MonitoringObservationsDetailCreateComponent } from './components/monitoring-observationsdetails-create/monitoring-observationsdetail-create.component';
+import { MonitoringObservationsDetailDetailComponent } from './components/monitoring-observationsdetail-detail/monitoring-observationsdetail-detail.component';
+import { DetailObservationsDetailResolver } from './resolver/detail-observationsdetail-resolver';
+import { MonitoringIndividualsCreateComponent } from './components/monitoring-individuals-create/monitoring-individuals-create.component';
+import { MonitoringIndividualsDetailComponent } from './components/monitoring-individuals-detail/monitoring-individuals-detail.component';
+import { DetailIndividualsResolver } from './resolver/detail-individuals-resolver';
+import { MonitoringMarkingsCreateComponent } from './components/monitoring-markings-create/monitoring-markings-create.component';
+import { MonitoringMarkingsDetailComponent } from './components/monitoring-markings-detail/monitoring-markings-detail.component';
+import { DetailMarkingsResolver } from './resolver/detail-markings-resolver';
 
-// my module routing
 const routes: Routes = [
-  /** modules  */
   { path: '', component: ModulesComponent },
   {
-    path: 'object/:moduleCode/sites_group',
-    component: MonitoringMapListComponent,
+    path: 'object/:moduleCode',
+    // Bloque l'accès au module sans droit de lecture, puis aux objets si le module n'est pas configuré
+    canActivateChild: [ModulePermissionGuard, ModuleConfiguredGuard],
     resolve: {
-      data: MapListResolver,
+      data: ModuleConfigResolver, // Permet de charger la configuration du module
     },
     children: [
       {
-        path: '',
-        component: MonitoringSitesGroupsComponent,
-        resolve: {
-          data: SitesGroupsResolver,
-        },
-        runGuardsAndResolvers: 'always',
-      },
-      {
-        path: 'create',
-        component: MonitoringSitesGroupsCreateComponent,
-        resolve: {
-          createSitesGroups: CreateSitesGroupsResolver,
-        },
-      },
-      {
-        path: ':id',
+        path: 'sites_group',
+        component: MonitoringMapListComponent,
         children: [
           {
             path: '',
-            component: MonitoringSitesgroupsDetailComponent,
+            component: MonitoringModuleDetailComponent,
             resolve: {
-              detailSitesGroups: DetailSitesGroupsResolver,
+              data: SitesGroupsResolver,
             },
+            runGuardsAndResolvers: 'always',
+          },
+          {
+            path: 'create',
+            component: MonitoringSitesGroupsCreateComponent,
+            resolve: {
+              resolvedData: CreateFormResolver,
+            },
+          },
+          {
+            path: ':id',
+            children: [
+              {
+                path: '',
+                component: MonitoringSitesgroupsDetailComponent,
+                resolve: {
+                  detailSitesGroups: DetailSitesGroupsResolver,
+                },
+              },
+              {
+                path: 'create',
+                component: MonitoringSitesCreateComponent,
+                resolve: {
+                  createSite: CreateSiteResolver,
+                },
+              },
+              {
+                path: 'site/:id',
+                component: MonitoringSitesDetailComponent,
+                resolve: {
+                  detailSites: DetailSitesResolver,
+                },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        path: 'site',
+        component: MonitoringMapListComponent,
+        children: [
+          {
+            path: '',
+            component: MonitoringModuleDetailComponent,
+            resolve: {
+              data: SitesGroupsResolver,
+            },
+            runGuardsAndResolvers: 'always',
           },
           {
             path: 'create',
@@ -116,7 +168,7 @@ const routes: Routes = [
             },
           },
           {
-            path: 'site/:id',
+            path: ':id',
             component: MonitoringSitesDetailComponent,
             resolve: {
               detailSites: DetailSitesResolver,
@@ -124,53 +176,113 @@ const routes: Routes = [
           },
         ],
       },
-    ],
-  },
-  {
-    path: 'object/:moduleCode/site',
-    component: MonitoringMapListComponent,
-    resolve: {
-      data: MapListResolver,
-    },
-    children: [
       {
-        path: '',
-        component: MonitoringSitesGroupsComponent,
-        resolve: {
-          data: SitesGroupsResolver,
-        },
-        runGuardsAndResolvers: 'always',
+        path: 'visit',
+        component: MonitoringMapListComponent,
+        children: [
+          {
+            path: 'create',
+            component: MonitoringVisitsCreateComponent,
+            resolve: {
+              resolvedData: CreateFormResolver,
+            },
+          },
+          {
+            path: ':id',
+            component: MonitoringVisitsDetailComponent,
+            resolve: {
+              detailSites: DetailVisitsResolver,
+            },
+          },
+        ],
       },
       {
-        path: 'create',
-        component: MonitoringSitesCreateComponent,
-        resolve: {
-          createSite: CreateSiteResolver,
-        },
+        path: 'observation',
+        component: MonitoringMapListComponent,
+        children: [
+          {
+            path: 'create',
+            component: MonitoringObservationsCreateComponent,
+            resolve: {
+              resolvedData: CreateFormResolver,
+            },
+          },
+          {
+            path: ':id',
+            component: MonitoringObservationsDetailComponent,
+            resolve: {
+              detailSites: DetailObservationsResolver,
+            },
+          },
+        ],
       },
       {
-        path: ':id',
-        component: MonitoringSitesDetailComponent,
-        resolve: {
-          detailSites: DetailSitesResolver,
-        },
+        path: 'observation_detail',
+        component: MonitoringMapListComponent,
+        children: [
+          {
+            path: 'create',
+            component: MonitoringObservationsDetailCreateComponent,
+            resolve: {
+              resolvedData: CreateFormResolver,
+            },
+          },
+          {
+            path: ':id',
+            component: MonitoringObservationsDetailDetailComponent,
+            resolve: {
+              detailSites: DetailObservationsDetailResolver,
+            },
+          },
+        ],
       },
-    ],
-  },
-  {
-    path: 'object/:moduleCode/individual',
-    component: MonitoringMapListComponent,
-    resolve: {
-      data: MapListResolver,
-    },
-    children: [
       {
-        path: '',
-        component: MonitoringSitesGroupsComponent,
-        resolve: {
-          data: SitesGroupsResolver,
-        },
-        runGuardsAndResolvers: 'always',
+        path: 'individual',
+        component: MonitoringMapListComponent,
+        children: [
+          {
+            path: '',
+            component: MonitoringModuleDetailComponent,
+            resolve: {
+              data: SitesGroupsResolver,
+            },
+            runGuardsAndResolvers: 'always',
+          },
+          {
+            path: 'create',
+            component: MonitoringIndividualsCreateComponent,
+            resolve: {
+              resolvedData: CreateFormResolver,
+            },
+          },
+          {
+            path: ':id',
+            component: MonitoringIndividualsDetailComponent,
+            resolve: {
+              detailSites: DetailIndividualsResolver,
+            },
+          },
+        ],
+      },
+      {
+        path: 'marking',
+        component: MonitoringMapListComponent,
+        children: [
+          {
+            path: 'create',
+            component: MonitoringMarkingsCreateComponent,
+            resolve: {
+              resolvedData: CreateFormResolver,
+            },
+          },
+          {
+            path: ':id',
+            component: MonitoringMarkingsDetailComponent,
+            resolve: {
+              detailSites: DetailMarkingsResolver,
+            },
+          },
+        ],
       },
     ],
   },
@@ -180,14 +292,6 @@ const routes: Routes = [
   // solution préférée à un changement des routes coté base de données gn_modules.module_path (migration alembic)
   // car le nom des routes sera potentiellement à nouveau modifié dans le futur
   { path: 'module/:moduleCode', redirectTo: 'object/:moduleCode/sites_group' },
-  {
-    path: 'object/:moduleCode/:objectType/:id',
-    component: MonitoringObjectComponent,
-  },
-  {
-    path: 'create_object/:moduleCode/:objectType',
-    component: MonitoringObjectComponent,
-  },
 ];
 
 export function createTranslateLoader(http: HttpClient, config: cs) {
@@ -198,17 +302,24 @@ export function createTranslateLoader(http: HttpClient, config: cs) {
   declarations: [
     BreadcrumbsComponent,
     ModulesComponent,
-    MonitoringObjectComponent,
     DrawFormComponent,
     ModalMsgComponent,
-    MonitoringMapComponent,
-    MonitoringFormComponent,
-    MonitoringListComponent,
-    MonitoringPropertiesComponent,
-    MonitoringDatatableComponent,
+    MonitoringFormGComponent,
+    MonitoringSiteFormGComponent,
+    MonitoringFormGLayoutComponent,
     MonitoringMapListComponent,
-    MonitoringSitesGroupsComponent,
+    MonitoringModuleDetailComponent,
     MonitoringSitesgroupsDetailComponent,
+    MonitoringVisitsDetailComponent,
+    MonitoringVisitsCreateComponent,
+    MonitoringObservationsDetailComponent,
+    MonitoringObservationsCreateComponent,
+    MonitoringObservationsDetailCreateComponent,
+    MonitoringObservationsDetailDetailComponent,
+    MonitoringIndividualsCreateComponent,
+    MonitoringIndividualsDetailComponent,
+    MonitoringMarkingsCreateComponent,
+    MonitoringMarkingsDetailComponent,
     MonitoringDatatableGComponent,
     MonitoringPropertiesGComponent,
     MonitoringSitesGroupsCreateComponent,
@@ -245,10 +356,10 @@ export function createTranslateLoader(http: HttpClient, config: cs) {
   providers: [
     HttpClient,
     CacheService,
+    MapListResolver,
     DataMonitoringObjectService,
+    NavigationService,
     DataUtilsService,
-    ConfigService,
-    MonitoringObjectService,
     DataTableService,
     SitesGroupService,
     SitesService,
@@ -259,11 +370,16 @@ export function createTranslateLoader(http: HttpClient, config: cs) {
     ObjectService,
     ApiGeomService,
     VisitsService,
+    ObservationsService,
+    ObservationDetailsService,
+    MarkingsService,
     SitesGroupsResolver,
     CreateSiteResolver,
-    CreateSitesGroupsResolver,
+    CreateFormResolver,
+    DetailSitesGroupsResolver,
     PermissionService,
     Popup,
+    ModuleService,
   ],
   bootstrap: [ModulesComponent],
   schemas: [

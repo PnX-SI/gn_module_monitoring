@@ -1,11 +1,14 @@
 import { JsonData } from '../types/jsondata';
 import { IColumn } from './column';
 import { IIndividual } from './individual';
+import { IMarking } from './marking';
+import { IObservation } from './observation';
 import { IObject, IService } from './object';
 import { IPage } from './page';
 import { IVisit } from './visit';
 import { GeoJSON } from 'geojson';
 import { Observable } from 'rxjs';
+import { IObservationDetail } from './observationdetail';
 
 export interface IGeomObject extends IObject {
   geometry: GeoJSON.Geometry;
@@ -21,6 +24,7 @@ export interface ISitesGroup extends IGeomObject {
   sites_group_description: string;
   sites_group_name: string;
   uuid_sites_group: string; //FIXME: see if OK
+  deleted: boolean;
 }
 
 export interface ISite extends IGeomObject {
@@ -43,8 +47,16 @@ export interface ISite extends IGeomObject {
   types_site: JsonData[];
   medias: JsonData[];
   id_sites_group: number;
-  id_inventor: string[];
+  id_inventor: number;
   inventor: string[];
+  deleted: boolean;
+  functional_cruved: IFunctionalCruved;
+}
+
+export interface IFunctionalCruved 
+{
+  object: {};
+  children: {};
 }
 
 export interface ISiteField extends Omit<ISite, 'types_site'> {
@@ -66,4 +78,7 @@ export interface IdataTableObjData {
   visit: { columns: IColumn[]; rows: IVisit[]; page: IPage };
   sites_group: { columns: IColumn[]; rows: ISitesGroup[]; page: IPage };
   individual: { columns: IColumn[]; rows: IIndividual[]; page: IPage };
+  observation: { columns: IColumn[]; rows: IObservation[]; page: IPage };
+  observation_detail: { columns: IColumn[]; rows: IObservationDetail[]; page: IPage };
+  marking: { columns: IColumn[]; rows: IMarking[]; page: IPage };
 }

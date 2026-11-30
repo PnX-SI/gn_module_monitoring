@@ -4,6 +4,7 @@ from flask import Response, g
 from flask.json import jsonify
 
 from typing import Tuple, Optional
+
 from marshmallow import Schema
 from werkzeug.datastructures import MultiDict
 
@@ -11,6 +12,7 @@ from sqlalchemy import desc
 from sqlalchemy import cast, func, text, select, and_, Integer
 from sqlalchemy.dialects.postgresql import JSON
 from sqlalchemy.orm import load_only, aliased
+from sqlalchemy.orm import Session
 from sqlalchemy.sql.expression import Select
 
 from geonature.utils.env import DB
@@ -28,6 +30,7 @@ from sqlalchemy.orm import aliased, load_only
 from sqlalchemy.sql.expression import Select
 from werkzeug.datastructures import MultiDict
 
+
 from gn_module_monitoring.monitoring.models import (
     TBaseSites,
     TModules,
@@ -37,6 +40,7 @@ from gn_module_monitoring.monitoring.models import (
     cor_site_type,
 )
 from gn_module_monitoring.monitoring.schemas import paginate_schema
+from gn_module_monitoring.monitoring.queries import _build_join_for_specific_property
 
 
 def get_limit_page(params: MultiDict) -> Tuple[int]:
@@ -47,23 +51,38 @@ def get_sort(params: MultiDict, default_sort: str, default_direction) -> Tuple[s
     return params.pop("sort", default_sort), params.pop("sort_dir", default_direction)
 
 
-def paginate(query: Select, schema: Schema, limit: int, page: int) -> Response:
+def paginate(
+    query: Select,
+    schema: Schema,
+    limit: int,
+    page: int,
+    schema_extra_args: dict = None,
+) -> Response:
     result = DB.paginate(query, page=page, per_page=limit, error_out=False)
     pagination_schema = paginate_schema(schema)
-    data = pagination_schema().dump(
+    if schema_extra_args is None:
+        instance_schema = pagination_schema()
+    else:
+        instance_schema = pagination_schema(**schema_extra_args)
+    data = instance_schema.dump(
         dict(items=result.items, count=result.total, limit=limit, page=page)
     )
     return jsonify(data)
 
 
 def paginate_scope(
-    query: Select, schema: Schema, limit: int, page: int, object_code=None
+    query: Select,
+    schema: Schema,
+    limit: int,
+    page: int,
+    object_code=None,
+    schema_extra_args: dict = {},
 ) -> Response:
     result = DB.paginate(query, page=page, per_page=limit, error_out=False)
 
     pagination_schema = paginate_schema(schema)
 
-    datas_allowed = pagination_schema().dump(
+    datas_allowed = pagination_schema(**(schema_extra_args)).dump(
         dict(items=result.items, count=result.total, limit=limit, page=page)
     )
 
@@ -99,15 +118,15 @@ def sort(
         if sort_dir == "desc":
             order_by = desc(order_by)
         return query.order_by(order_by)
-    elif specific_properties and sort in specific_properties:
-        field = specific_properties.get(sort)
-        # TODO: implémenter les autres type_util
-        if field.get("type_util") == "nomenclature":
-            join_table, join_column, filter_column = model._get_relationship_clause(
-                type="nomenclature"
+
+    if specific_properties and sort in specific_properties:
+        field = specific_properties[sort]
+        type_util = field.get("type_util")
+
+        if type_util in ("nomenclature", "taxonomy", "user", "area", "habitat", "dataset"):
+            query, order_by = _build_join_for_specific_property(
+                query, model, sort, specific_properties, type_util, is_outer_join=True
             )
-            query = query.join(join_table, model.data[sort].astext.cast(Integer) == join_column)
-            order_by = filter_column
         else:
             order_by = model.data[sort]
 
@@ -175,7 +194,7 @@ def query_all_types_site_from_site_id(id_site: int):
     return DB.session.scalars(query).unique().all()
 
 
-def query_all_types_site_from_module_id(id_module: int = None):
+def query_all_types_site_from_module_id(id_module: int = None, *, session: Session = DB.session):
     query = select(BibTypeSite)
     if id_module:
         query = query.join(
@@ -183,7 +202,7 @@ def query_all_types_site_from_module_id(id_module: int = None):
             BibTypeSite.id_nomenclature_type_site == cor_module_type.c.id_type_site,
         )
         query = query.where(cor_module_type.c.id_module == id_module)
-    return DB.session.scalars(query).unique().all()
+    return session.scalars(query).unique().all()
 
 
 def sort_according_to_column_type_for_site(query, sort_label, sort_dir, specific_properties):
@@ -267,3 +286,78 @@ def get_objet_with_permission_boolean(
             object_out["cruved"] = object.has_permission(cruved_object=cruved_object)
         objects_out.append(object_out)
     return objects_out
+
+
+def process_json_data_for_db_upsert(config, properties, object_type):
+    """
+    Process json data for db upsert.
+
+    This function takes a configuration for a object and a dictionary of properties.
+    It checks which properties are specific to the object type and adds them to the "data" key in the properties dictionary.
+    It also checks which properties are not in the object type schema, the generic schema or the module schema and adds them to the "data" key in the properties dictionary.
+    Finally, it returns the processed properties dictionary.
+
+    :param config: dict, configuration for a object
+    :param properties: dict, dictionary of properties
+    :return: dict, processed properties dictionary
+    """
+    from gn_module_monitoring.monitoring.definitions import MonitoringModels_dict
+    from gn_module_monitoring.config.utils import get_specific_properties
+
+    data = {}
+    class_object_type = MonitoringModels_dict[object_type]
+    specific_properties = get_specific_properties(class_object_type, config, object_type)
+    for attribut_name, attribut_value in specific_properties.items():
+        if "type_widget" in attribut_value and attribut_value["type_widget"] != "html":
+            if attribut_name in properties:
+                val = properties.pop(attribut_name)
+                data[attribut_name] = val
+
+    if data:
+        properties["data"] = data
+    else:
+        properties["data"] = {}
+
+    # On ajoute les propriétés associées aux types de l'objet qui ne sont ni dans le schema specific
+    # ni dans generic ou appartenant au modèle
+    prop_remaining_to_check = list(properties.keys())
+    for prop in prop_remaining_to_check:
+        is_in_model = hasattr(class_object_type, prop)
+        if (
+            not is_in_model
+            and prop not in config[object_type]["fields"].keys()
+            and prop != "id_module"
+            and prop != "data"
+        ):
+            properties["data"][prop] = properties.pop(prop)
+
+    # Traitement des champs de type nomenclature
+    # doublement du stockage : id et label
+    properties = process_json_data_nomenclature(specific_properties, properties)
+
+    return properties
+
+
+def process_json_data_nomenclature(specific_properties, properties):
+    # Cas particulier des champs de type nomenclature
+    #  On ajoute la propriété _label_mon_champ avec le label_defaut de la nomenclature
+
+    for attribut_name, attribut_value in specific_properties.items():
+
+        if attribut_value.get("type_util", None) == "nomenclature":
+            if not attribut_name in properties["data"]:
+                continue
+            value = properties["data"][attribut_name]
+            if isinstance(value, (list, tuple)):
+                value = list(value)
+            else:
+                value = [value]
+
+            labels = DB.session.scalars(
+                select(TNomenclatures.label_default).where(
+                    TNomenclatures.id_nomenclature.in_(value)
+                )
+            ).all()
+            properties["data"][f"_label_{attribut_name}"] = "|".join(labels)
+
+    return properties

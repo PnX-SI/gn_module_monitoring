@@ -9,10 +9,17 @@ from geonature.core.imports.models import (
 )
 from utils_flask_sqla.utils import strtobool
 
+from gn_module_monitoring.command.imports.constant import (
+    ID_FIELD_NAME,
+    TYPE_WIDGET,
+    INT_TYPE_UTILS,
+    OTHER_TYPE_UTILS,
+    MULTI_TYPE_WIDGET,
+)
+
 
 def prepare_fields(
-    specific_data: dict,
-    generic_data: dict,
+    entity_config: dict,
     entity_code: str,
     id_destination: int,
     parent_data: dict,
@@ -40,9 +47,8 @@ def prepare_fields(
     """
 
     entity_fields = {
-        "generic": [],
-        "specific": [],
-        "label": specific_data.get("label", generic_data.get("label", entity_code)),
+        "fields": [],
+        "label": entity_config.get("label", entity_code),
     }
 
     ignored_fields = [
@@ -60,49 +66,18 @@ def prepare_fields(
         "nb_visits",  # dynamic
         "nb_observations",  # dynamic
         "nb_individuals",  # dynamic
+        "nb_marking_events",  # dynamic
         "medias",  # not importable
         "id_sites_group",  # ignored for now
     ]
 
-    field_set_manually = []
-
-    generic_fields = generic_data.get("generic", {})
-    for field_name, generic_field_data in generic_fields.items():
-        field_data = {}
+    for field_name in entity_config.get("fields", {}):
         if field_name in ignored_fields:
             continue
-
-        elif field_name in specific_data.get("specific", {}):
-            field_data = {**generic_field_data, **specific_data["specific"][field_name]}
-            if field_name in field_set_manually:
-                field_data["required"] = False
-                field_data["display"] = False
-            entity_fields["specific"].append(
-                monitoring_field_to_bib_field(
-                    field_data, entity_code, field_name, id_destination, generic_data, parent_data
-                )
-            )
-        else:
-            field_data = generic_field_data
-            if field_name in field_set_manually:
-                field_data["required"] = False
-                field_data["display"] = False
-            entity_fields["generic"].append(
-                monitoring_field_to_bib_field(
-                    field_data, entity_code, field_name, id_destination, generic_data, parent_data
-                )
-            )
-
-    additional_fields = set(specific_data.get("specific", {}).keys()).difference(
-        generic_fields.keys()
-    )
-    for field_name in additional_fields:
-        if field_name in ignored_fields:
-            continue
-        field_data = specific_data["specific"][field_name]
-        entity_fields["specific"].append(
+        field_data = entity_config["fields"][field_name]
+        entity_fields["fields"].append(
             monitoring_field_to_bib_field(
-                field_data, entity_code, field_name, id_destination, generic_data, parent_data
+                field_data, entity_code, field_name, id_destination, parent_data
             )
         )
 
@@ -135,39 +110,25 @@ def determine_field_type(field_data: dict) -> str:
     type_util = field_data.get("type_util")
     multiple = field_data.get("multiple", field_data.get("multi_select", False))
 
-    type_mapping = {
-        "textarea": "text",
-        "time": "varchar",
-        "date": "date",
-        "html": "varchar",
-        "radio": "varchar",
-        "select": "varchar",
-        "medias": "varchar",
-    }
+    # Si le champ est de type checkbox ou multiselect, on considère qu'il permet plusieurs valeurs
+    if type_widget in MULTI_TYPE_WIDGET:
+        multiple = True
 
-    int_type_utils = ["user", "taxonomy", "nomenclature", "types_site", "module", "dataset"]
+    field_type = "text"
+    # Si la propriété `type_utils` existe et correspond à un type de `INT_TYPE_UTILS` (c-a-d relationship)
+    if type_util in INT_TYPE_UTILS:
+        field_type = "integer"
+    elif type_util in OTHER_TYPE_UTILS:
+        field_type = type_util
+    # Sinon, on utilise le type définit par le widget
+    elif type_widget in TYPE_WIDGET:
+        field_type = TYPE_WIDGET[type_widget]
 
-    if type_widget in ["observers", "datalist"]:
-        return "integer[]" if multiple else "integer"
+    # Si le champ est multivalue, on ajoute "[]"
+    if multiple:
+        return field_type + "[]"
 
-    if type_util in int_type_utils:
-        return "integer"
-    elif type_util in ["date", "uuid"]:
-        return type_util
-
-    if type_widget in ["checkbox", "multiselect"]:
-        return "varchar[]"
-
-    if type_widget in type_mapping:
-        return type_mapping[type_widget].upper()
-
-    if type_widget == "number":
-        return "integer"
-
-    if type_widget == "bool_checkbox":
-        return "boolean"
-
-    return "varchar"
+    return field_type
 
 
 def get_field_name(entity_code, field_name):
@@ -183,7 +144,6 @@ def monitoring_field_to_bib_field(
     entity_code: str,
     field_name: str,
     id_destination: int,
-    generic_data: dict,
     parent_data: dict,
 ):
     """
@@ -218,8 +178,8 @@ def monitoring_field_to_bib_field(
     )  # If a field is potentially hidden, the default value is false to not hide it if the expression cannot be evaluated
 
     required_value = get_bool(
-        field_data.get("required", False), True
-    )  # If a field is potentially required, the default value is true to not hide it if the expression cannot be evaluated
+        field_data.get("required", False), False
+    )  # If a field is potentially required but has a non-boolean value (e.g. Javascript expression), the field is not mandatory
 
     # if a field is hidden, we consider that it is not required since the user cannot fill it
     required_value = required_value and not hidden_value
@@ -229,7 +189,7 @@ def monitoring_field_to_bib_field(
     name_field = field_name
     parent_id_field_name = parent_data.get("id_field_name") if parent_data else None
 
-    if name_field not in [generic_data.get("id_field_name"), parent_id_field_name]:
+    if name_field not in [ID_FIELD_NAME.get(entity_code), parent_id_field_name]:
         name_field = get_field_name(entity_code, field_name)
 
     type_field_params = {
@@ -265,8 +225,7 @@ def insert_bib_field(protocol_data: dict):
     all_fields = []
 
     for entity_fields in protocol_data.values():
-        for field_type in ["generic", "specific"]:
-            all_fields.extend(entity_fields[field_type])
+        all_fields.extend(entity_fields["fields"])
 
     def upsert_field(field):
         values = {**field}

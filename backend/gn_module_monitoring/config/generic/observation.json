@@ -3,6 +3,7 @@
   "description_field_name": "id_observation",
   "chained": true,
   "label": "Observation",
+  "label_list": "Observations",
   "genre": "F",
   "display_properties": [
     "cd_nom",
@@ -29,8 +30,12 @@
     },
     "id_individual": {
       "type_widget": "text",
-      "attribut_label": "Id individu",
-      "hidden": true
+      "attribut_label": "Choix de l'individu",
+      "module_code": "__MODULE.MODULE_CODE",
+      "id_list": "__MODULE.ID_LIST_TAXONOMY",
+      "cd_nom": "__MODULE.CD_NOM",
+      "hidden": true,
+      "required": false
     },
     "cd_nom": {
       "type_widget": "taxonomy",
@@ -45,7 +50,9 @@
     },
     "uuid_observation": {
       "attribut_label": "uuid",
-      "type_util": "uuid"
+      "type_widget": "text",
+      "type_util": "uuid",
+      "hidden": true
     },
     "medias": {
       "type_widget": "medias",

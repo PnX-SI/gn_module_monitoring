@@ -6,6 +6,7 @@ from pathlib import Path
 from flask import current_app
 from sqlalchemy import and_, select
 from sqlalchemy.orm.exc import NoResultFound
+from sqlalchemy.orm import Session
 
 from pypnusershub.db.models import UserList
 
@@ -18,6 +19,12 @@ from gn_module_monitoring.monitoring.models import TMonitoringModules
 from gn_module_monitoring.modules.repositories import get_module
 from gn_module_monitoring.utils.routes import query_all_types_site_from_module_id
 from gn_module_monitoring.utils.utils import extract_keys
+from gn_module_monitoring.command.imports.constant import (
+    TYPE_WIDGET,
+    INT_TYPE_UTILS,
+    OTHER_TYPE_UTILS,
+    MULTI_TYPE_WIDGET,
+)
 
 SUB_MODULE_CONFIG_DIR = Path(gn_config["MEDIA_FOLDER"]) / "monitorings/"
 
@@ -31,22 +38,12 @@ SITES_GROUP_CONFIG = {
     "application": "GeoNature",
 }
 
-MAPPING_TYPE = {
-    "text": "VARCHAR",
-    "uuid": "UUID",
-    "integer": "INTEGER",
-    "boolean": "BOOLEAN",
-    "jsonb": "JSONB",
-    "date": "DATE",
-    "datetime": "TIMESTAMP",
-}
-
 
 def monitoring_module_config_path(module_code):
     return SUB_MODULE_CONFIG_DIR / module_code
 
 
-def get_monitoring_module(module_code):
+def get_monitoring_module(module_code, *, session: Session = DB.session):
     """
     ne doit pas lancer d'exception sinon plante l'install
     -> all()[0]
@@ -54,38 +51,39 @@ def get_monitoring_module(module_code):
     if module_code == "generic":
         return None
 
-    return DB.session.execute(
+    return session.execute(
         select(TMonitoringModules).where(TMonitoringModules.module_code == module_code)
     ).scalar_one_or_none()
 
 
-def get_monitorings_path():
-    module = DB.session.execute(
+def is_module_configured(module) -> bool:
+    """
+    Indique si un module de suivi est configuré, c'est-à-dire si lui sont associés :
+        - une liste d'observateurs
+        - au moins un jeu de données
+        - une liste de taxons ou un cd_nom est spécifié
+        - un mode d'affichage des taxons
+
+    Le module générique (module=None) est toujours considéré comme configuré.
+    """
+    if module is None:
+        return True
+    return (
+        bool(module.id_list_observer)
+        and len(module.datasets) > 0
+        and (module.id_list_taxonomy or module.cd_nom) is not None
+        and bool(module.taxonomy_display_field_name)
+    )
+
+
+def get_monitorings_path(*, session: Session = DB.session):
+    module = session.execute(
         select(TModules.module_path).where(TModules.module_code == "MONITORINGS")
     ).scalar_one()
     return module
 
 
-def get_base_last_modif(module):
-    """
-    renvoie (en seconde depuis le 1 1 1970) la date de modif du module
-    (i. e. de la ligne de gn_monitoring.t_module_complement )
-    """
-    if not module:
-        return 0
-
-    now_timestamp = time.time()
-    # prise en compte du offset pour etre raccord avec la date des fichiers
-    offset = (
-        datetime.datetime.fromtimestamp(now_timestamp)
-        - datetime.datetime.utcfromtimestamp(now_timestamp)
-    ).total_seconds()
-    date_module = getattr(module, "meta_update_date") or getattr(module, "meta_create_date")
-
-    return (date_module - datetime.datetime(1970, 1, 1)).total_seconds() - offset
-
-
-def get_id_table_location(object_type):
+def get_id_table_location(object_type, *, session: Session = DB.session):
     table_names = {
         "module": "t_module_complements",
         "site": "t_base_sites",
@@ -103,7 +101,7 @@ def get_id_table_location(object_type):
     id_table_location = None
 
     try:
-        id_table_location = DB.session.execute(
+        id_table_location = session.execute(
             select(BibTablesLocation.id_table_location).where(
                 and_(
                     BibTablesLocation.schema_name == schema_name,
@@ -120,10 +118,6 @@ def get_id_table_location(object_type):
 
 def copy_dict(dict_in):
     return json.loads(json.dumps(dict_in))
-
-
-def keys_remove_doublons(dict1, dict2):
-    return list(dict.fromkeys(list(dict1.keys()) + list(dict2.keys())))
 
 
 def json_from_file(file_path, result_default={}):
@@ -160,38 +154,33 @@ def json_config_from_file(module_code, type_config):
     return json_from_file(file_path, {})
 
 
-def json_config_from_db(module_code):
+def json_config_from_db(module_code, *, session: Session = DB.session):
     site_type_config = {"types_site": {}, "specific": {}}
+    field_to_types_sites = {}
     if module_code == "generic":
         # Si generic récupération de tous les types de sites
-        types = query_all_types_site_from_module_id(0)
+        types = query_all_types_site_from_module_id(0, session=session)
     else:
         try:
-            module = get_module("module_code", module_code)
+            module = get_module("module_code", module_code, session=session)
         except NoResultFound:
             return site_type_config
-        types = query_all_types_site_from_module_id(module.id_module)
+        types = query_all_types_site_from_module_id(module.id_module, session=session)
 
     for t in types:
-        fields = []
-
-        # Configuration des champs
-        if "specific" in (t.config or {}):
-            site_type_config["specific"].update(t.config["specific"])
-            fields = [k for k in t.config["specific"]]
-
-        # Liste des champs à afficher
-        display_properties = list(fields)
-        if "display_properties" in (t.config or {}):
-            display_properties = [
-                key for key in t.config.get("display_properties") if key in fields
-            ]
-            display_properties + [key for key in fields if not key in display_properties]
-
         site_type_config["types_site"][t.id_nomenclature_type_site] = {
-            "display_properties": display_properties,
             "name": t.nomenclature.label_default,
         }
+
+        if "specific" in (t.config or {}):
+            site_type_config["specific"].update(t.config["specific"])
+            for field in t.config["specific"]:
+                if not field in field_to_types_sites:
+                    field_to_types_sites[field] = []
+                field_to_types_sites[field].append(t.id_nomenclature_type_site)
+
+    for field in field_to_types_sites:
+        site_type_config["specific"][field]["id_types_site"] = field_to_types_sites[field]
 
     return site_type_config
 
@@ -205,36 +194,6 @@ def config_from_files(config_type, module_code):
     generic_config_custom.update(specific_config_custom)
 
     return generic_config_custom
-
-
-def get_directory_last_modif(dir_path):
-    """
-    get the last modification time among all file in a directory
-
-    :param dir_path: absolute path to the directory
-    :type dir_path: str
-    :return: last modification time
-    :rtype: float
-    """
-    modification_time_max = 0
-    for repertoire, _, fichiers in os.walk(dir_path, followlinks=True):
-        for fichier in fichiers:
-            modification_time = os.path.getmtime(repertoire + "/" + fichier)
-            if modification_time > modification_time_max:
-                modification_time_max = modification_time
-
-    return modification_time_max
-
-
-def schema_dict_to_array(schema_dict):
-    schema_array = []
-
-    for key in schema_dict:
-        elem = schema_dict[key]
-        elem["attribut_name"] = key
-        schema_array.append(elem)
-
-    return schema_array
 
 
 def process_schema(object_type, config):
@@ -291,9 +250,21 @@ def process_display_element(element):
     # Ajout propriétés essentielles en fonction du type de widget
     if not "type_widget" in element:
         return element
+    if element["type_widget"] in MULTI_TYPE_WIDGET:
+        element["multiple"] = True
+
+    # Ajout de la propriété multiple si le champ permet plusieurs valeurs
+    # Quelque soit la propriété reseignée multiple ou multi_select
+    # PATCH lié à une hétérogénéité des composants du dynamic form
+    if element.get("multiple", element.get("multi_select", False)):
+        element["multiple"] = True
+        element["multi_select"] = True
 
     if element["type_widget"] == "datalist":
         element["designStyle"] = "bootstrap"
+
+    if element["type_widget"] == "individual" and "module_code" not in element:
+        element["module_code"] = "__MODULE.MODULE_CODE"
     return element
 
 
@@ -383,7 +354,7 @@ def get_data_preload(config, module):
     return out
 
 
-def get_module_code_list(module):
+def get_module_code_list(module, *, session: Session = DB.session):
     """
     Récupération du code de la liste des observateurs
     défini pour le module
@@ -392,7 +363,7 @@ def get_module_code_list(module):
         # Si c'est un module spécifique
         # Récupération de la liste des observateurs du module
         id_list = module.id_list_observer
-        menu = DB.session.scalar(select(UserList).where(UserList.id_liste == id_list))
+        menu = session.scalar(select(UserList).where(UserList.id_liste == id_list))
         return menu.code_liste
     else:
         # Sinon récupération du code défini au niveau du module monitoring
@@ -403,15 +374,6 @@ def config_from_files_customized(type_config, module_code):
     config_type = config_from_files(type_config, module_code)
     custom = config_from_files("custom", module_code)
     return customize_config(config_type, custom)
-
-
-def map_field_type(type_field):
-    """
-    Mappe les types de données spécifiques à leur équivalent SQL.
-    """
-    if type_field is None:
-        return "TEXT"
-    return MAPPING_TYPE.get(type_field.lower(), "TEXT")
 
 
 def validate_json_file(file_path: Path, valid_type_widgets=None) -> list:
@@ -461,31 +423,63 @@ def validate_json_file(file_path: Path, valid_type_widgets=None) -> list:
         # Validate the JSON content
         if "specific" in data:
             for field_name, field_data in data["specific"].items():
-                if not isinstance(field_data, dict):
-                    file_errors.append(
-                        f"Dans {file_path}, le champ {field_name} doit être un objet"
-                    )
-                    continue
-
-                if "type_widget" in field_data and not isinstance(field_data["type_widget"], str):
-                    file_errors.append(
-                        f"Dans {file_path}, le champ {field_name}: type_widget doit être une chaîne"
-                    )
-
-                if (
-                    "type_widget" in field_data
-                    and field_data["type_widget"] not in valid_type_widgets
-                ):
-                    file_errors.append(
-                        f"Dans {file_path}, le champ {field_name}: type_widget n'est pas valide"
-                    )
-
-                if "type_util" in field_data and not isinstance(field_data["type_util"], str):
-                    file_errors.append(
-                        f"Dans {file_path}, le champ {field_name}: type_util doit être une chaîne"
-                    )
+                validate_json_field(file_path, field_name, field_data, file_errors)
+        if "generic" in data:
+            for field_name, field_data in data["generic"].items():
+                validate_json_field(file_path, field_name, field_data, file_errors)
 
     except Exception as e:
         file_errors.append(f"Erreur lors de la lecture de {file_path}: {str(e)}")
 
     return file_errors
+
+
+def validate_json_field(file_path, field_name, field_data, file_errors):
+    """
+    Valide un champ JSON individuel
+    """
+
+    valid_type_widgets = set(TYPE_WIDGET.keys())
+    valid_type_util = set(INT_TYPE_UTILS + OTHER_TYPE_UTILS)
+
+    if not isinstance(field_data, dict):
+        file_errors.append(f"Dans {file_path}, le champ {field_name} doit être un objet")
+
+    if "type_widget" in field_data and not isinstance(field_data["type_widget"], str):
+        file_errors.append(
+            f"Dans {file_path}, le champ {field_name}: type_widget doit être une chaîne"
+        )
+
+    if "type_widget" in field_data and field_data["type_widget"] not in valid_type_widgets:
+        file_errors.append(
+            f"Dans {file_path}, le champ {field_name}: type_widget {field_data['type_widget']} n'est pas valide"
+        )
+
+    if "type_util" in field_data and field_data["type_util"] not in valid_type_util:
+        file_errors.append(f"Dans {file_path}, le champ {field_name}: type_util n'est pas valide")
+
+    return file_errors
+
+
+import warnings
+
+
+def get_specific_properties(monitoringClass: object, config: dict, object_type: str):
+    if not object_type in config:
+        return {}
+    return get_specific_properties_from_object_config(monitoringClass, config[object_type])
+
+
+def get_specific_properties_from_object_config(monitoringClass: object, object_config: dict):
+    if not "fields" in object_config:
+        warnings.warn(
+            f"Object config for {monitoringClass.__name__} does not contain 'fields' key. Returning empty specific properties.",
+            UserWarning,
+        )
+        return {}
+    specific_properties = {
+        field_name: field_data
+        for field_name, field_data in object_config["fields"].items()
+        if not hasattr(monitoringClass, field_name)
+    }
+    return specific_properties

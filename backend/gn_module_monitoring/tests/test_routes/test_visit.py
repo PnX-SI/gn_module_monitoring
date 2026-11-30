@@ -1,132 +1,228 @@
+from datetime import datetime
+
+from gn_module_monitoring.tests.fixtures.monitoring_modules import install_monitoring_module
 import pytest
+
+from flask import current_app, url_for
+
 import json
-from flask import url_for
 from geonature.utils.env import db
 from pypnusershub.tests.utils import set_logged_user_cookie
+from geonature.utils.env import db, BACKEND_DIR
+from gn_module_monitoring.monitoring.models import TMonitoringModules, TMonitoringVisits
+from sqlalchemy import select
+
+from apptax.taxonomie.models import BibListes
+from pypnusershub.db.models import UserList
 
 
-@pytest.mark.usefixtures("client_class", "temporary_transaction")
+@pytest.fixture
+def module_test_visit(types_site, users):
+    install_monitoring_module("test", types_site, users)
+    module_test = db.session.execute(
+        select(TMonitoringModules).where(TMonitoringModules.module_code == "test")
+    ).scalar_one_or_none()
+
+    with db.session.begin_nested():
+        module_test.id_list_observer = db.session.scalar(select(UserList.id_liste).limit(1))
+        module_test.id_list_taxonomy = db.session.scalar(select(BibListes.id_liste).limit(1))
+        module_test.taxonomy_display_field_name = "nom_vern,lb_nom"
+        db.session.add(module_test)
+
+    return module_test
+
+
+@pytest.fixture
+def visits_routes(sites, datasets, module_test_visit):
+    dataset = datasets["orphan_dataset"]
+    visit_date_min = datetime.strptime("2025-01-01", "%Y-%m-%d").date()
+    db_visits = []
+    for site in sites.values():
+        db_visits.append(
+            TMonitoringVisits(
+                id_base_site=site.id_base_site,
+                id_module=module_test_visit.id_module,
+                id_dataset=dataset.id_dataset,
+            )
+                visit_date_min=visit_date_min,
+        )
+    with db.session.begin_nested():
+        db.session.add_all(db_visits)
+    db.session.flush()
+    return db_visits
+
+
+@pytest.mark.usefixtures("client_class", "visits_routes")
 class TestVisits:
 
-    def test_get_visits(self, visits, users):
+    def test_get_visits(self, visits_routes, users):
         set_logged_user_cookie(self.client, users["admin_user"])
         r = self.client.get(
             url_for(
-                "monitorings.get_visits",
+                "monitorings.api.get_visits",
             )
         )
 
-        expected_visits = {visit.id_base_visit for visit in visits}
+        expected_visits = {visit.id_base_visit for visit in visits_routes}
         current_visits = {visit["id_base_visit"] for visit in r.json["items"]}
         assert expected_visits.issubset(current_visits)
         assert all(visit["module"] is not None for visit in r.json["items"])
 
-    def test_get_visits_with_site(self, visits, sites, users):
+    def test_get_visits_with_site(self, visits_routes, sites, users):
         set_logged_user_cookie(self.client, users["admin_user"])
         site = list(sites.values())[0]
 
-        r = self.client.get(url_for("monitorings.get_visits", id_base_site=site.id_base_site))
+        r = self.client.get(
+            url_for(
+                "monitorings.api.get_visits",
+                id_base_site=site.id_base_site,
+            )
+        )
 
         expected_visits = {
-            visit.id_base_visit for visit in visits if visit.id_base_site == site.id_base_site
+            visit.id_base_visit
+            for visit in visits_routes
+            if visit.id_base_site == site.id_base_site
         }
         current_visits = {visit["id_base_visit"] for visit in r.json["items"]}
 
         assert expected_visits.issubset(current_visits)
 
-    def _visit_post_data(self, user, site, dataset):
-        return {
-            "properties": {
-                "comments": "new",
-                "id_base_site": site.id_base_site,
-                "id_base_visit": None,
-                "id_dataset": dataset.id_dataset,
-                "id_digitiser": user.id_role,
-                "id_module": None,
-                "medias": [],
-                "nb_observations": None,
-                "observers": [user.id_role],
-                "observers_txt": None,
-                "visit_date_max": "2026-4-17",
-                "visit_date_min": "2026-4-17",
-                "meteo": None,
-            }
+    def test_get_visit_by_id(self, visits_routes, users):
+        set_logged_user_cookie(self.client, users["admin_user"])
+        visit = visits_routes[0]
+
+        r = self.client.get(
+            url_for(
+                "monitorings.api.get_visit_by_id",
+                module_code="test",
+                id=visit.id_base_visit,
+        )
+
+            )
+        assert r.status_code == 200
+        assert r.json["id_base_visit"] == visit.id_base_visit
+        # `module` is explicitly excluded from the schema in get_visit_by_id
+        assert "module" not in r.json
+
+    def test_get_visit_by_id_not_found(self, users):
+        set_logged_user_cookie(self.client, users["admin_user"])
+
+        r = self.client.get(
+            url_for(
+                "monitorings.api.get_visit_by_id",
+                module_code="test",
+                id=999999999,
+            )
+        )
+        assert r.status_code == 404
+
+
+    def test_get_visits_filters_dataset(self, visits_routes, users, datasets):
+        set_logged_user_cookie(self.client, users["admin_user"])
+        test_data = (
+            ("own_dataset", "dataset_name", 0),
+        )
+            ("own_dataset", "id_dataset", 0),
+            ("orphan_dataset", "dataset_name", len(visits_routes)),
+            ("orphan_dataset", "id_dataset", len(visits_routes)),
+        for key, value, expected in test_data:
+            r = self.client.get(
+                url_for(
+                    "monitorings.api.get_visits",
+                    module_code="test",
+                    id_dataset=getattr(datasets[key], value),
+                )
+            )
+            assert len(r.json["items"]) == expected
+
+        set_logged_user_cookie(self.client, users["admin_user"])
+    def test_post_visit(self, visits_routes, sites, users):
+        site = list(sites.values())[0]
+
+        data = {
+            "id_base_site": site.id_base_site,
+            "visit_date_min": "2024-01-01",
+            "id_dataset": visits_routes[0].id_dataset,
         }
 
-    def _post_visit(self, user, dataset, site):
-        post_data = self._visit_post_data(user, site, dataset)
-        return self.client.post(
-            url_for("monitorings.create_object_api", module_code="test", object_type="visit"),
-            data=json.dumps(post_data),
-            content_type="application/json",
+            url_for(
+        r = self.client.post(
+                "monitorings.api.post_visit",
+                module_code="test",
+            ),
+            json=data,
         )
-
-    def test_create_visit(self, users, install_module_test, datasets, sites):
-        user = users["admin_user"]
-        set_logged_user_cookie(self.client, user)
-        site = list(sites.values())[0]
-        dataset = datasets["orphan_dataset"]
-        r = self._post_visit(user, dataset, site)
-
         assert r.status_code == 200
+        assert r.json["id_base_site"] == site.id_base_site
 
-        dataset.acquisition_framework.opened = False
-        db.session.flush()
-        r = self._post_visit(user, dataset, site)
-        assert r.status_code == 409
+        assert r.json["visit_date_min"] == data["visit_date_min"]
+    def test_patch_visit(self, visits_routes, users):
+        set_logged_user_cookie(self.client, users["admin_user"])
+        visit = visits_routes[0]
 
-    def test_update_visit(self, users, install_module_test, datasets, sites):
-        user = users["admin_user"]
-        set_logged_user_cookie(self.client, user)
-        site = list(sites.values())[0]
-        dataset = datasets["orphan_dataset"]
-        r = self._post_visit(user, dataset, site)
-        assert r.status_code == 200
-        visit_id = r.json["id"]
-        post_data = self._visit_post_data(user, site, dataset)
+        data = {
+            "id_base_site": visit.id_base_site,
+            "visit_date_min": "2024-02-02",
+            url_for(
+                "monitorings.api.patch_visit",
+        }
 
-        post_data["properties"]["comments"] = "updated"
-        post_data["properties"]["id_base_visit"] = visit_id
-        url = url_for(
-            "monitorings.update_object_api",
-            module_code="test",
-            object_type="visit",
-            id=visit_id,
-        )
         r = self.client.patch(
-            url,
-            data=json.dumps(post_data),
-            content_type="application/json",
-        )
+                module_code="test",
+            ),
+                _id=visit.id_base_visit,
+            json=data,
         assert r.status_code == 200
+        )
+        assert r.json["id_base_visit"] == visit.id_base_visit
+        assert r.json["visit_date_min"] == data["visit_date_min"]
 
-        dataset.acquisition_framework.opened = False
-        db.session.flush()
+        set_logged_user_cookie(self.client, users["admin_user"])
+    def test_patch_visit_not_found(self, visits_routes, users):
+        module_code = "test"
+
         r = self.client.patch(
-            url,
-            data=json.dumps(post_data),
-            content_type="application/json",
+                "monitorings.api.patch_visit",
+            url_for(
+                module_code=module_code,
+                _id=999999999,
+            ),
+            json={},
         )
-        assert r.status_code == 409
 
-    def test_delete_visit(self, users, install_module_test, datasets, sites):
-        user = users["admin_user"]
-        set_logged_user_cookie(self.client, user)
-        dataset = datasets["orphan_dataset"]
-        r = self._post_visit(user, dataset, list(sites.values())[0])
-        visit_id = r.json["id"]
-        url = url_for(
-            "monitorings.delete_object_api",
-            module_code="test",
-            object_type="visit",
-            id=visit_id,
+        assert r.status_code == 404
+
+    def test_delete_visit(self, visits_routes, users):
+        set_logged_user_cookie(self.client, users["admin_user"])
+        visit = visits_routes[-1]
+
+        r = self.client.delete(
+            url_for(
+                "monitorings.api.delete_visit",
+                _id=visit.id_base_visit,
+                module_code="test",
+            )
         )
-        dataset.acquisition_framework.opened = False
-        db.session.flush()
-        r = self.client.delete(url)
-        assert r.status_code == 409
-        dataset.acquisition_framework.opened = True
-        db.session.flush()
 
-        r = self.client.delete(url)
         assert r.status_code == 200
+        assert r.json == {"success": "Item is successfully deleted"}
+
+            url_for(
+        r = self.client.get(
+                "monitorings.api.get_visit_by_id",
+                module_code="test",
+                id=visit.id_base_visit,
+                object_type="visit",
+            )
+        )
+        assert r.status_code == 404
+
+    def test_delete_visit_not_found(self, visits_routes, users):
+        set_logged_user_cookie(self.client, users["admin_user"])
+
+        r = self.client.delete(
+            url_for("monitorings.api.delete_visit", _id=999999999, module_code="test")
+        )
+
+        assert r.status_code == 404

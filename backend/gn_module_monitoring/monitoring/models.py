@@ -2,6 +2,8 @@
 Modèles SQLAlchemy pour les modules de suivi
 """
 
+from typing import Any, Optional
+
 import geoalchemy2
 
 from flask import g
@@ -9,7 +11,7 @@ from flask import g
 from uuid import uuid4
 
 from sqlalchemy import join, select, func, and_
-from sqlalchemy.orm import column_property, aliased
+from sqlalchemy.orm import Mapped, column_property, aliased, mapped_column, synonym
 
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
@@ -33,18 +35,20 @@ from geonature.core.gn_monitoring.models import (
     corIndividualModule,
 )
 from geonature.core.gn_meta.models import TDatasets
-from geonature.core.gn_commons.models import TModules, cor_module_dataset
+from geonature.core.gn_commons.models import TModules
 from geonature.core.gn_permissions.tools import has_any_permissions_by_action
 
 from pypnusershub.db.models import User
 
 from gn_module_monitoring.monitoring.queries import (
     GnMonitoringGenericFilter as MonitoringQuery,
+    ObservationDetailsQuery,
     SitesQuery,
     SitesGroupsQuery,
     VisitQuery,
     ObservationsQuery,
     IndividualsQuery,
+    MarkingsQuery,
 )
 
 
@@ -81,15 +85,19 @@ cor_sites_group_module = DB.Table(
 
 
 @serializable
-class TMonitoringObservationDetails(DB.Model, MonitoringQuery, PermissionModel):
+class TMonitoringObservationDetails(DB.Model, PermissionModel, ObservationDetailsQuery):
     __tablename__ = "t_observation_details"
     __table_args__ = {"schema": "gn_monitoring"}
 
-    id_observation_detail = DB.Column(DB.Integer, primary_key=True, nullable=False, unique=True)
+    id_observation_detail: Mapped[int] = mapped_column(DB.Integer, primary_key=True, unique=True)
 
-    id_observation = DB.Column(DB.ForeignKey("gn_monitoring.t_observations.id_observation"))
-    data = DB.Column(JSONB)
-    uuid_observation_detail = DB.Column(UUID(as_uuid=True), default=uuid4)
+    id_observation: Mapped[Optional[int]] = mapped_column(
+        DB.ForeignKey("gn_monitoring.t_observations.id_observation")
+    )
+    data: Mapped[Optional[Any]] = mapped_column(JSONB)
+    uuid_observation_detail: Mapped[Optional[Any]] = mapped_column(
+        UUID(as_uuid=True), default=uuid4
+    )
 
     medias = DB.relationship(
         TMedias,
@@ -116,12 +124,11 @@ class TMonitoringObservations(TObservations, PermissionModel, ObservationsQuery)
         "polymorphic_identity": "monitoring_observation",
     }
 
-    data = DB.Column(JSONB)
+    data: Mapped[Optional[Any]] = mapped_column(JSONB)
 
-    id_observation = DB.Column(
+    id_observation: Mapped[int] = mapped_column(
         DB.ForeignKey("gn_monitoring.t_observations.id_observation"),
         primary_key=True,
-        nullable=False,
     )
 
     medias = DB.relationship(
@@ -169,6 +176,16 @@ class TMonitoringObservations(TObservations, PermissionModel, ObservationsQuery)
             return True
 
 
+TMonitoringObservationDetails.observation = DB.relationship(
+    TMonitoringObservations,
+    primaryjoin=(
+        TMonitoringObservations.id_observation == TMonitoringObservationDetails.id_observation
+    ),
+    foreign_keys=[TMonitoringObservationDetails.id_observation],
+    overlaps="observation_details",
+)
+
+
 @serializable
 class TMonitoringVisits(TBaseVisits, PermissionModel, VisitQuery):
     __tablename__ = "t_visit_complements"
@@ -177,13 +194,12 @@ class TMonitoringVisits(TBaseVisits, PermissionModel, VisitQuery):
         "polymorphic_identity": "monitoring_visit",
     }
 
-    id_base_visit = DB.Column(
+    id_base_visit: Mapped[int] = mapped_column(
         DB.ForeignKey("gn_monitoring.t_base_visits.id_base_visit"),
-        nullable=False,
         primary_key=True,
     )
 
-    data = DB.Column(JSONB)
+    data: Mapped[Optional[Any]] = mapped_column(JSONB)
 
     medias = DB.relationship(
         TMedias,
@@ -200,6 +216,7 @@ class TMonitoringVisits(TBaseVisits, PermissionModel, VisitQuery):
         primaryjoin=(TObservations.id_base_visit == TBaseVisits.id_base_visit),
         foreign_keys=[TObservations.id_base_visit],
         cascade="all,delete",
+        overlaps="visit",
     )
 
     nb_observations = column_property(
@@ -215,6 +232,7 @@ class TMonitoringVisits(TBaseVisits, PermissionModel, VisitQuery):
         foreign_keys=[TBaseVisits.id_module],
         uselist=False,
     )
+
 
     @hybrid_property
     def organism_actors(self):
@@ -258,6 +276,18 @@ class TMonitoringVisits(TBaseVisits, PermissionModel, VisitQuery):
             return True
 
 
+
+
+
+TObservations.visit = DB.relationship(
+    TMonitoringVisits,
+    lazy="select",
+    primaryjoin=(TMonitoringVisits.id_base_visit == TObservations.id_base_visit),
+    foreign_keys=[TObservations.id_base_visit],
+    uselist=False,
+)
+
+
 @geoserializable(geoCol="geom", idCol="id_base_site")
 class TMonitoringSites(TBaseSites, PermissionModel, SitesQuery):
     __tablename__ = "t_site_complements"
@@ -266,18 +296,22 @@ class TMonitoringSites(TBaseSites, PermissionModel, SitesQuery):
         "polymorphic_identity": "monitoring_site",
     }
 
-    id_base_site = DB.Column(
-        DB.ForeignKey("gn_monitoring.t_base_sites.id_base_site"), nullable=False, primary_key=True
+    id_base_site: Mapped[int] = mapped_column(
+        DB.ForeignKey("gn_monitoring.t_base_sites.id_base_site"), primary_key=True
     )
 
-    id_sites_group = DB.Column(
+    id_sites_group: Mapped[Optional[int]] = mapped_column(
         DB.ForeignKey(
             "gn_monitoring.t_sites_groups.id_sites_group",
-            # ondelete='SET NULL'
         ),
     )
+    sites_group = DB.relationship(
+        "TMonitoringSitesGroups",
+        back_populates="sites",
+        uselist=False,
+    )
 
-    data = DB.Column(JSONB)
+    data: Mapped[Optional[Any]] = mapped_column(JSONB)
 
     modules = DB.relationship(
         "TMonitoringModules",
@@ -323,7 +357,7 @@ class TMonitoringSites(TBaseSites, PermissionModel, SitesQuery):
     types_site = DB.relationship("BibTypeSite", secondary=cor_site_type, overlaps="sites")
 
     nb_individuals = column_property(
-        select([func.count(func.distinct(TIndividuals.id_individual))])
+        select(func.count(func.distinct(TIndividuals.id_individual)))
         .join_from(
             TBaseVisits, TObservations, TBaseVisits.id_base_visit == TObservations.id_base_visit
         )
@@ -357,7 +391,7 @@ class TMonitoringSites(TBaseSites, PermissionModel, SitesQuery):
         if getattr(g, "current_module", None):
             if not g.current_module.module_code == "MONITORINGS":
                 query = query.where(TMonitoringVisits.id_module == g.current_module.id_module)
-        return query.as_scalar()
+        return query.scalar_subquery()
 
     @hybrid_property
     def nb_visits(self):
@@ -379,7 +413,7 @@ class TMonitoringSites(TBaseSites, PermissionModel, SitesQuery):
         if getattr(g, "current_module", None):
             if not g.current_module.module_code == "MONITORINGS":
                 query = query.where(TMonitoringVisits.id_module == g.current_module.id_module)
-        return query.as_scalar()
+        return query.scalar_subquery()
 
     @hybrid_property
     def organism_actors(self):
@@ -417,27 +451,59 @@ class TMonitoringSites(TBaseSites, PermissionModel, SitesQuery):
             return True
         return False
 
+    @hybrid_property
+    def nb_marking_events(self):
+        query = (
+            select(func.count(func.distinct(TMarkingEvent.id_marking)))
+            .where(TMarkingEvent.id_base_marking_site == self.id_base_site)
+            .correlate_except(TMarkingEvent)
+        )
+        return DB.session.scalar(query)
+
+    @nb_marking_events.expression
+    def nb_marking_events(cls):
+        query = (
+            select(func.count(func.distinct(TMarkingEvent.id_marking)))
+            .where(TMarkingEvent.id_base_marking_site == cls.id_base_site)
+            .correlate_except(TMarkingEvent)
+        )
+
+        return query.scalar_subquery()
+
+
+# TMonitoringVisits.site = DB.relationship(
+#     TMonitoringSites,
+#     lazy="select",
+#     primaryjoin=(TMonitoringSites.id_base_site == TMonitoringVisits.id_base_site),
+#     foreign_keys=[TMonitoringVisits.id_base_site],
+#     uselist=False,
+# )
+
 
 @geoserializable(geoCol="geom", idCol="id_sites_group")
 class TMonitoringSitesGroups(DB.Model, PermissionModel, SitesGroupsQuery):
     __tablename__ = "t_sites_groups"
     __table_args__ = {"schema": "gn_monitoring"}
 
-    id_sites_group = DB.Column(DB.Integer, primary_key=True, nullable=False, unique=True)
-    id_digitiser = DB.Column(DB.Integer, DB.ForeignKey("utilisateurs.t_roles.id_role"))
+    id_sites_group: Mapped[int] = mapped_column(DB.Integer, primary_key=True, unique=True)
+    id_digitiser: Mapped[Optional[int]] = mapped_column(
+        DB.Integer, DB.ForeignKey("utilisateurs.t_roles.id_role")
+    )
 
     digitiser = DB.relationship(
         User, primaryjoin=(User.id_role == id_digitiser), foreign_keys=[id_digitiser]
     )
-    uuid_sites_group = DB.Column(UUID(as_uuid=True), default=uuid4)
+    uuid_sites_group: Mapped[Any] = mapped_column(UUID(as_uuid=True), default=uuid4)
 
-    sites_group_name = DB.Column(DB.Unicode)
-    sites_group_code = DB.Column(DB.Unicode)
-    sites_group_description = DB.Column(DB.Unicode)
+    sites_group_name: Mapped[Optional[str]] = mapped_column(DB.Unicode)
+    sites_group_code: Mapped[Optional[str]] = mapped_column(DB.Unicode)
+    sites_group_description: Mapped[Optional[str]] = mapped_column(DB.Unicode)
 
-    comments = DB.Column(DB.Unicode)
-    geom = DB.Column(geoalchemy2.types.Geometry("GEOMETRY", 4326, nullable=True))
-    data = DB.Column(JSONB)
+    comments: Mapped[Optional[str]] = mapped_column(DB.Unicode)
+    geom: Mapped[Optional[Any]] = mapped_column(
+        geoalchemy2.types.Geometry("GEOMETRY", 4326, nullable=True)
+    )
+    data: Mapped[Optional[Any]] = mapped_column(JSONB)
 
     medias = DB.relationship(
         TMedias,
@@ -452,7 +518,9 @@ class TMonitoringSitesGroups(DB.Model, PermissionModel, SitesGroupsQuery):
         primaryjoin=(TMonitoringSites.id_sites_group == id_sites_group),
         foreign_keys=[TMonitoringSites.id_sites_group],
         lazy="select",
+        back_populates="sites_group",
     )
+
     modules = DB.relationship(
         "TMonitoringModules",
         secondary=cor_sites_group_module,
@@ -466,8 +534,8 @@ class TMonitoringSitesGroups(DB.Model, PermissionModel, SitesGroupsQuery):
         .scalar_subquery()
     )
 
-    altitude_min = DB.Column(DB.Integer)
-    altitude_max = DB.Column(DB.Integer)
+    altitude_min: Mapped[Optional[int]] = mapped_column(DB.Integer)
+    altitude_max: Mapped[Optional[int]] = mapped_column(DB.Integer)
 
     geom_geojson = column_property(
         select(func.st_asgeojson(func.st_convexHull(func.st_collect(TMonitoringSites.geom))))
@@ -539,22 +607,21 @@ class TMonitoringModules(TModules, PermissionModel, MonitoringQuery):
 
     __import_actions__ = MonitoringImportActions
 
-    id_module = DB.Column(
+    id_module: Mapped[int] = mapped_column(
         DB.ForeignKey("gn_commons.t_modules.id_module"),
         primary_key=True,
-        nullable=False,
         unique=True,
     )
 
-    uuid_module_complement = DB.Column(UUID(as_uuid=True), default=uuid4)
+    uuid_module_complement: Mapped[Any] = mapped_column(UUID(as_uuid=True), default=uuid4)
 
-    id_list_observer = DB.Column(DB.Integer)
-    id_list_taxonomy = DB.Column(DB.Integer)
-    cd_nom = DB.Column(DB.Integer)
+    id_list_observer: Mapped[Optional[int]] = mapped_column(DB.Integer)
+    id_list_taxonomy: Mapped[Optional[int]] = mapped_column(DB.Integer)
+    cd_nom: Mapped[Optional[int]] = mapped_column(DB.Integer)
 
-    taxonomy_display_field_name = DB.Column(DB.Unicode)
-    b_synthese = DB.Column(DB.Boolean)
-    b_draw_sites_group = DB.Column(DB.Boolean)
+    taxonomy_display_field_name: Mapped[Optional[str]] = mapped_column(DB.Unicode)
+    b_synthese: Mapped[Optional[bool]] = mapped_column(DB.Boolean)
+    b_draw_sites_group: Mapped[Optional[bool]] = mapped_column(DB.Boolean)
 
     medias = DB.relationship(
         TMedias,
@@ -594,25 +661,12 @@ class TMonitoringModules(TModules, PermissionModel, MonitoringQuery):
         # viewonly=True,
     )
 
-    datasets = DB.relationship(
-        "TDatasets",
-        secondary=cor_module_dataset,
-        join_depth=0,
-        overlaps="modules",
-    )
     types_site = DB.relationship(
         "BibTypeSite",
         secondary=cor_module_type,
     )
-    data = DB.Column(JSONB)
+    data: Mapped[Optional[Any]] = mapped_column(JSONB)
 
-    # visits = DB.relationship(
-    #     TMonitoringVisits,
-    #     lazy="select",
-    #     primaryjoin=(TModules.id_module == TBaseVisits.id_module),
-    #     foreign_keys=[TBaseVisits.id_module],
-    #     cascade="all,delete"
-    # )
     visits = DB.relationship(
         TMonitoringVisits,
         lazy="select",
@@ -624,15 +678,15 @@ class TMonitoringModules(TModules, PermissionModel, MonitoringQuery):
 
 
 @serializable
-class TMonitoringMarkingEvent(TMarkingEvent, PermissionModel, MonitoringQuery):
+class TMonitoringMarkingEvent(TMarkingEvent, PermissionModel, MarkingsQuery):
     pass
 
 
 @serializable
 class TMonitoringIndividuals(TIndividuals, PermissionModel, IndividualsQuery):
-
+    data = synonym("additional_data")
     nb_sites = column_property(
-        select([func.count(func.distinct(TMonitoringSites.id_base_site))])
+        select(func.count(func.distinct(TMonitoringSites.id_base_site)))
         .join_from(
             TObservations, TBaseVisits, TBaseVisits.id_base_visit == TObservations.id_base_visit
         )
@@ -654,3 +708,22 @@ class TMonitoringIndividuals(TIndividuals, PermissionModel, IndividualsQuery):
         TMonitoringMarkingEvent,
         primaryjoin=(TIndividuals.id_individual == TMonitoringMarkingEvent.id_individual),
     )
+
+
+TMonitoringMarkingEvent.individual = DB.relationship(
+    TMonitoringIndividuals,
+    lazy="select",
+    primaryjoin=(TMonitoringIndividuals.id_individual == TMonitoringMarkingEvent.id_individual),
+    foreign_keys=[TMonitoringMarkingEvent.id_individual],
+    uselist=False,
+    viewonly=True,
+)
+
+TMonitoringVisits.site = DB.relationship(
+    TMonitoringSites,
+    lazy="select",
+    primaryjoin=(TMonitoringSites.id_base_site == TMonitoringVisits.id_base_site),
+    foreign_keys=[TMonitoringVisits.id_base_site],
+    uselist=False,
+    viewonly=True,
+)

@@ -1,11 +1,13 @@
+import { Subscription } from 'rxjs';
 import { distinctUntilChanged } from 'rxjs/operators';
 import { Component, OnInit, Input, Output, SimpleChanges, EventEmitter } from '@angular/core';
 
-import { ConfigService } from '../../services/config.service';
+import { ConfigServiceG } from '../../services/config-g.service';
 
 import { Router } from '@angular/router';
 import { ObjectService } from '../../services/object.service';
 import { IBreadCrumb } from '../../interfaces/object';
+import { FormService } from '../../services/form.service';
 
 @Component({
   selector: 'pnx-monitoring-breadcrumbs',
@@ -14,17 +16,13 @@ import { IBreadCrumb } from '../../interfaces/object';
 })
 export class BreadcrumbsComponent implements OnInit {
   public breadcrumbs: IBreadCrumb[] = [];
-  private breadCrumbSubscription;
-
-  @Input() bEdit: boolean;
-  @Output() bEditChange = new EventEmitter<boolean>();
-
-  public frontendModuleMonitoringUrl: string;
+  private breadCrumbSubscription: Subscription;
 
   constructor(
-    private _configService: ConfigService,
+    private _configServiceG: ConfigServiceG,
     private _router: Router,
-    private _objectService: ObjectService
+    private _objectService: ObjectService,
+    private _formService: FormService
   ) {}
 
   ngOnInit() {
@@ -36,7 +34,7 @@ export class BreadcrumbsComponent implements OnInit {
   }
 
   onClick(elem) {
-    this.bEditChange.emit(false);
+    this._formService.changeCurrentEditMode(false);
     setTimeout(() => {
       if (elem) {
         const path = [
@@ -53,7 +51,7 @@ export class BreadcrumbsComponent implements OnInit {
           queryParams: elem.params,
         });
       } else {
-        this._router.navigate([this._configService.frontendModuleMonitoringUrl()]);
+        this._router.navigate([this._configServiceG.frontendModuleMonitoringUrl()]);
       }
     }, 100);
   }

@@ -13,145 +13,58 @@ import {
 import { IobjObs } from '../interfaces/objObs';
 import { IPaginated } from '../interfaces/page';
 import { JsonData } from '../types/jsondata';
-import { buildObjectResolvePropertyProcessing, Utils } from '../utils/utils';
+
 import { CacheService } from './cache.service';
 import { IVisit } from '../interfaces/visit';
 import { IIndividual } from '../interfaces/individual';
 import { IObject, IObjectProperties, IService } from '../interfaces/object';
-import { LIMIT } from '../constants/api';
+import { API_PREFIX, LIMIT } from '../constants/api';
 import { Module } from '../interfaces/module';
-import { MonitoringObjectService } from './monitoring-object.service';
-import { ConfigService } from './config.service';
+import { ConfigServiceG } from './config-g.service';
+import { IObservation } from '../interfaces/observation';
+import { IObservationDetail } from '../interfaces/observationdetail';
+import { IMarking } from '../interfaces/marking';
+import { DataUtilsService } from './data-utils.service';
 
 @Injectable()
 export class ApiService<T = IObject> implements IService<T> {
   public objectObs: IobjObs<T>;
   public endPoint: endPoints;
+  // Préfixe ajouté aux routes appelées par ce service ('' pour les routes non préfixées)
+  protected apiPrefix: string = API_PREFIX;
 
   constructor(
     protected _cacheService: CacheService,
-    protected _configService: ConfigService,
-    protected _monitoringObjectService: MonitoringObjectService
+    protected _configServiceG: ConfigServiceG,
+    protected _dataUtilsService: DataUtilsService
   ) {}
 
   init(endPoint: endPoints, objectObjs: IobjObs<T>) {
     this.endPoint = endPoint;
     this.objectObs = objectObjs;
-    // souscrit au sujet config du module en cours
-    // quand le module change
-    // test if config exist pour le module
-    // sinon raise
-    // lancer opération de initConfig
   }
 
-  public initConfig(): Observable<IobjObs<T>> {
-    return this._configService.init(this.objectObs.moduleCode).pipe(
-      map(() => {
-        const fieldNames = this._configService.configModuleObjectParam(
-          this.objectObs.moduleCode,
-          this.objectObs.objectType,
-          'display_properties'
-        );
-        //FIXME: same as site group: to refact
-        const fieldNamesList = this._configService.configModuleObjectParam(
-          this.objectObs.moduleCode,
-          this.objectObs.objectType,
-          'display_list'
-        );
-
-        if (!fieldNamesList) {
-          return null;
-        }
-
-        // Initialisation des différents labels de l'objet
-        const objetLabels = this.getModuleObjetTypeLabels();
-        Object.entries(objetLabels).forEach(([key, value]) => {
-          this.objectObs[key] = value;
-        });
-
-        const labelList = this._configService.configModuleObjectParam(
-          this.objectObs.moduleCode,
-          this.objectObs.objectType,
-          'label_list'
-        );
-        const schema = this._configService.schema(
-          this.objectObs.moduleCode,
-          this.objectObs.objectType
-        );
-        const fieldLabels = this._configService.fieldLabels(schema);
-        const fieldDefinitions = this._configService.fieldDefinitions(schema);
-        this.objectObs.template.fieldNames = fieldNames;
-        this.objectObs.template.fieldNamesList = fieldNamesList;
-        this.objectObs.schema = schema;
-        this.objectObs.template.fieldLabels = fieldLabels;
-        this.objectObs.template.fieldDefinitions = fieldDefinitions;
-        this.objectObs.template.fieldNamesList = fieldNamesList;
-
-        if (labelList != undefined) {
-          this.objectObs.template.labelList = labelList;
-        }
-        this.objectObs.dataTable.colNameObj = Utils.toObject(fieldNamesList, fieldLabels);
-        return this.objectObs;
-      })
-    );
+  protected _url(path: string): string {
+    return this.apiPrefix ? `${this.apiPrefix}/${path}` : path;
   }
 
-  protected getModuleObjetTypeLabels(): {} {
-    const moduleCode = this.objectObs.moduleCode;
-    const objectType = this.objectObs.objectType;
-    const childObjectType = this.objectObs.childType;
-
-    const genre = this._configService.configModuleObjectParam(moduleCode, objectType, 'genre');
-    const label = this._configService.configModuleObjectParam(moduleCode, objectType, 'label');
-
-    let nouveauLabel = Utils.labelNew(genre, label);
-    let articleDuLabel = Utils.labelDu(genre, label);
-    let articleLabel = Utils.labelArtDef(genre, label);
-    let articleUndefLabel = Utils.labelArtUndef(genre);
-
-    let labels = {
-      label: label,
-      addObjLabel: `Ajouter ${articleUndefLabel} ${nouveauLabel} ${label.toLowerCase()}`,
-      editObjLabel: `Editer ${articleLabel} ${label.toLowerCase()}`,
-      seeObjLabel: `Consulter ${articleLabel} ${label.toLowerCase()}`,
-      deleteObjLabel: `Supprimer ${articleLabel} ${label.toLowerCase()}`,
-      detailObjLabel: `Detail ${articleDuLabel} ${label.toLowerCase()}`,
-    };
-
-    if (childObjectType) {
-      const genreChild = this._configService.configModuleObjectParam(
-        moduleCode,
-        childObjectType,
-        'genre'
-      );
-      const labelChild = this._configService.configModuleObjectParam(
-        moduleCode,
-        childObjectType,
-        'label'
-      );
-      if (labelChild) {
-        labels['addChildLabel'] = `Ajouter ${Utils.labelArtUndef(genreChild)} ${Utils.labelNew(
-          genreChild,
-          labelChild
-        )} ${labelChild.toLowerCase()}`;
-      }
-    }
-    return labels;
+  public _getModuleCode(): string {
+    const config = (this._configServiceG.config() || {})[this.objectObs.objectType];
+    return this._configServiceG.moduleCode();
   }
 
   get(page: number = 1, limit: number = LIMIT, params: JsonData = {}): Observable<IPaginated<T>> {
-    const module = !(this.objectObs.moduleCode === 'generic')
-      ? 'refacto/' + this.objectObs.moduleCode + '/'
-      : '';
+    const module = !(this._getModuleCode() === 'generic') ? this._getModuleCode() + '/' : '';
 
     return this._cacheService.request<Observable<IPaginated<T>>>(
       'get',
-      `${module}${this.objectObs.endPoint}`,
+      this._url(`${module}${this.endPoint}`),
       {
         queryParams: { page, limit, ...params },
       }
     );
   }
+
   getResolved(page: number = 1, limit: number = LIMIT, params: JsonData = {}): Observable<any> {
     /**
      * getResolved
@@ -164,15 +77,17 @@ export class ApiService<T = IObject> implements IService<T> {
      * @param {Object} [params={}] The parameters to pass to the service.
      * @returns {Observable<any>}
      */
+    const config = (this._configServiceG.config() || {})[this.objectObs.objectType];
+    if (!config) {
+      return of(null);
+    }
     return this.get(page, limit, params).pipe(
       mergeMap((paginatedData: IPaginated<any>) => {
-        const dataProcessingObservables = buildObjectResolvePropertyProcessing(
-          paginatedData,
-          this.objectObs.schema,
-          this.objectObs.moduleCode,
-          this._monitoringObjectService,
-          this._cacheService
-        );
+        const dataProcessingObservables =
+          this._dataUtilsService.buildObjectResolvePropertyProcessing(
+            paginatedData,
+            config['fields'] || {}
+          );
         return forkJoin(dataProcessingObservables).pipe(map(([resolvedItems]) => resolvedItems));
       })
     );
@@ -181,31 +96,61 @@ export class ApiService<T = IObject> implements IService<T> {
   getById(id: number, moduleCode: string = 'generic'): Observable<T> {
     return this._cacheService.request<Observable<T>>(
       'get',
-      `${this.objectObs.endPoint}/${moduleCode}/${id}`
+      this._url(`${moduleCode}/${this.endPoint}/${id}`)
     );
   }
 
-  patch(id: number, updatedData: IObjectProperties<T>): Observable<T> {
-    return this._cacheService.request('patch', `${this.objectObs.endPoint}/${id}`, {
-      postData: updatedData as {},
-    });
+  getByIdResolved(id: number, moduleCode: string = 'generic'): Observable<any> {
+    const config = (this._configServiceG.config() || {})[this.objectObs.objectType];
+    if (!config) {
+      return of(null);
+    }
+    return this.getById(id, moduleCode).pipe(
+      mergeMap((data: any) => {
+        const dataToResolve = { items: [data] };
+        const dataProcessingObservables =
+          this._dataUtilsService.buildObjectResolvePropertyProcessing(
+            dataToResolve,
+            config['fields'] || {}
+          );
+        return forkJoin(dataProcessingObservables).pipe(
+          map(([resolvedItems]) => {
+            return resolvedItems.items[0];
+          })
+        );
+      })
+    );
   }
 
-  create(postData: IObjectProperties<T>): Observable<T> {
-    return this._cacheService.request('post', `${this.objectObs.endPoint}`, {
-      postData: postData as {},
-    });
+  patch(id: number, updatedData): Observable<T> {
+    return this._cacheService.request(
+      'patch',
+      this._url(`${this._configServiceG.moduleCode()}/${this.endPoint}/${id}`),
+      {
+        postData: updatedData as {},
+      }
+    );
+  }
+
+  create(postData): Observable<T> {
+    return this._cacheService.request(
+      'post',
+      this._url(`${this._configServiceG.moduleCode()}/${this.endPoint}`),
+      {
+        postData: postData as {},
+      }
+    );
   }
 
   delete(id: number, params: JsonData = {}): Observable<T> {
     // module_code
-    return this._cacheService.request('delete', `${this.objectObs.endPoint}/${id}`, {
-      queryParams: params,
-    });
-  }
-
-  setModuleCode(moduleCode: string) {
-    this.objectObs.moduleCode = moduleCode;
+    return this._cacheService.request(
+      'delete',
+      this._url(`${this._configServiceG.moduleCode()}/${this.endPoint}/${id}`),
+      {
+        queryParams: params,
+      }
+    );
   }
 }
 
@@ -213,10 +158,10 @@ export class ApiService<T = IObject> implements IService<T> {
 export class ApiGeomService<T = IGeomObject> extends ApiService<T> implements IGeomService<T> {
   constructor(
     protected _cacheService: CacheService,
-    protected _configService: ConfigService,
-    protected _monitoringObjectService: MonitoringObjectService
+    protected _configServiceG: ConfigServiceG,
+    protected _dataUtilsService: DataUtilsService
   ) {
-    super(_cacheService, _configService, _monitoringObjectService);
+    super(_cacheService, _configServiceG, _dataUtilsService);
     this.init(this.endPoint, this.objectObs);
   }
 
@@ -226,17 +171,21 @@ export class ApiGeomService<T = IGeomObject> extends ApiService<T> implements IG
       Object.entries(params).filter(([, v]) => v !== '' && v !== null)
     );
 
-    const endPoint = !(this.objectObs.moduleCode === 'generic')
-      ? `refacto/${this.objectObs.moduleCode}/${this.endPoint}/geometries`
+    const endPoint = !(this._getModuleCode() === 'generic')
+      ? `${this._getModuleCode()}/${this.endPoint}/geometries`
       : `${this.endPoint}/geometries`;
 
-    return this._cacheService.request<Observable<GeoJSON.FeatureCollection>>('get', endPoint, {
-      queryParams: { ...clean_params },
-    });
+    return this._cacheService.request<Observable<GeoJSON.FeatureCollection>>(
+      'get',
+      this._url(endPoint),
+      {
+        queryParams: { ...clean_params },
+      }
+    );
   }
 
   getConfig(): Observable<T> {
-    return this._cacheService.request('get', `${this.objectObs.endPoint}/config`);
+    return this._cacheService.request('get', `${this.endPoint}/config`);
   }
 }
 
@@ -244,38 +193,17 @@ export class ApiGeomService<T = IGeomObject> extends ApiService<T> implements IG
 export class SitesGroupService extends ApiGeomService<ISitesGroup> {
   constructor(
     _cacheService: CacheService,
-    _configService: ConfigService,
-    _monitoringObjectService: MonitoringObjectService
+    protected _configServiceG: ConfigServiceG,
+    protected _dataUtilsService: DataUtilsService
   ) {
-    super(_cacheService, _configService, _monitoringObjectService);
+    super(_cacheService, _configServiceG, _dataUtilsService);
   }
 
   init(): void {
     const endPoint = endPoints.sites_groups;
     const objectObs: IobjObs<ISitesGroup> = {
-      properties: {},
-      endPoint: endPoints.sites_groups,
       objectType: 'sites_group',
-      routeBase: 'sites_group',
-      label: 'groupe de site',
-      addObjLabel: 'Ajouter un nouveau groupe de site',
-      editObjLabel: 'Editer le groupe de site',
-      detailObjLabel: 'Détail du groupe de site',
-      seeObjLabel: 'Consulter le groupe de site',
-      addChildLabel: 'Ajouter un site',
       childType: 'site',
-      deleteObjLabel: 'Supprimer le groupe de site',
-      id: null,
-      moduleCode: 'generic',
-      schema: {},
-      template: {
-        fieldNames: [],
-        fieldLabels: {},
-        fieldNamesList: [],
-        fieldDefinitions: {},
-        labelList: 'Groupes de sites',
-      },
-      dataTable: { colNameObj: {} },
     };
     super.init(endPoint, objectObs);
   }
@@ -285,12 +213,10 @@ export class SitesGroupService extends ApiGeomService<ISitesGroup> {
     limit: number = 10,
     params: JsonData = {}
   ): Observable<IPaginated<ISite>> {
-    const module = !(this.objectObs.moduleCode === 'generic')
-      ? 'refacto/' + this.objectObs.moduleCode + '/'
-      : '';
+    const module = !(this._getModuleCode() === 'generic') ? this._getModuleCode() + '/' : '';
     return this._cacheService.request<Observable<IPaginated<ISite>>>(
       'get',
-      `${module}${endPoints.sites}`,
+      this._url(`${module}${endPoints.sites}`),
       {
         queryParams: { page, limit, ...params },
       }
@@ -316,13 +242,8 @@ export class SitesGroupService extends ApiGeomService<ISitesGroup> {
      */
     return this.getSitesChild(page, limit, params).pipe(
       mergeMap((paginatedData: IPaginated<any>) => {
-        const dataProcessingObservables = buildObjectResolvePropertyProcessing(
-          paginatedData,
-          fieldsConfig,
-          this.objectObs.moduleCode,
-          this._monitoringObjectService,
-          this._cacheService
-        );
+        const dataProcessingObservables =
+          this._dataUtilsService.buildObjectResolvePropertyProcessing(paginatedData, fieldsConfig);
         return forkJoin(dataProcessingObservables).pipe(map(([resolvedItems]) => resolvedItems));
       })
     );
@@ -333,38 +254,17 @@ export class SitesGroupService extends ApiGeomService<ISitesGroup> {
 export class SitesService extends ApiGeomService<ISite> {
   constructor(
     _cacheService: CacheService,
-    _configService: ConfigService,
-    _monitoringObjectService: MonitoringObjectService
+    protected _configServiceG: ConfigServiceG,
+    protected _dataUtilsService: DataUtilsService
   ) {
-    super(_cacheService, _configService, _monitoringObjectService);
+    super(_cacheService, _configServiceG, _dataUtilsService);
   }
 
   init(): void {
     const endPoint = endPoints.sites;
     const objectObs: IobjObs<ISite> = {
-      properties: {},
-      endPoint: endPoints.sites,
       objectType: 'site',
-      routeBase: 'site',
-      label: 'site',
-      addObjLabel: 'Ajouter un nouveau site',
-      editObjLabel: 'Editer le site',
-      detailObjLabel: 'Détail du site',
-      seeObjLabel: 'Consulter le site',
-      deleteObjLabel: 'Supprimer le site',
-      addChildLabel: 'Ajouter une visite',
       childType: 'visit',
-      id: null,
-      moduleCode: 'generic',
-      schema: {},
-      template: {
-        fieldNames: [],
-        fieldLabels: {},
-        fieldNamesList: [],
-        fieldDefinitions: {},
-        labelList: 'Sites',
-      },
-      dataTable: { colNameObj: {} },
     };
     super.init(endPoint, objectObs);
   }
@@ -392,7 +292,36 @@ export class SitesService extends ApiGeomService<ISite> {
   }
 
   getSiteModules(idSite: number, moduleCode: string = 'generic'): Observable<Module[]> {
-    return this._cacheService.request('get', `sites/${moduleCode}/${idSite}/modules`);
+    return this._cacheService.request('get', this._url(`${moduleCode}/sites/${idSite}/modules`));
+  }
+}
+
+@Injectable()
+export class ModuleService extends ApiService<any> {
+  // Les routes des modules (routes/modules.py) ne sont pas préfixées
+  protected apiPrefix = '';
+
+  constructor(
+    _cacheService: CacheService,
+    protected _configServiceG: ConfigServiceG,
+    protected _dataUtilsService: DataUtilsService
+  ) {
+    super(_cacheService, _configServiceG, _dataUtilsService);
+    this.init();
+  }
+  init() {
+    const objectObs: IobjObs<any> = {
+      objectType: 'module',
+      childType: 'sites_group',
+    };
+    super.init(endPoints.modules, objectObs);
+  }
+
+  getByModuleCode(moduleCode?: string) {
+    return this._cacheService.request<Observable<any>>(
+      'get',
+      `module/${moduleCode}?field_name=module_code`
+    );
   }
 }
 
@@ -400,38 +329,17 @@ export class SitesService extends ApiGeomService<ISite> {
 export class VisitsService extends ApiService<IVisit> {
   constructor(
     _cacheService: CacheService,
-    _configService: ConfigService,
-    _monitoringObjectService: MonitoringObjectService
+    protected _configServiceG: ConfigServiceG,
+    protected _dataUtilsService: DataUtilsService
   ) {
-    super(_cacheService, _configService, _monitoringObjectService);
+    super(_cacheService, _configServiceG, _dataUtilsService);
     this.init();
   }
   init(): void {
     const endPoint = endPoints.visits;
     const objectObs: IobjObs<IVisit> = {
-      properties: {},
-      endPoint: endPoints.visits,
       objectType: 'visit',
-      label: 'visite',
-      addObjLabel: 'Ajouter une nouvelle visite',
-      editObjLabel: 'Editer la visite',
-      seeObjLabel: 'Consulter la visite',
-      detailObjLabel: 'Détail de la visite',
-      addChildLabel: 'Ajouter une observation',
       childType: 'observation',
-      deleteObjLabel: 'Supprimer la visite',
-      routeBase: 'visit',
-      id: null,
-      moduleCode: 'generic',
-      schema: {},
-      template: {
-        fieldNames: [],
-        fieldLabels: {},
-        fieldNamesList: [],
-        fieldDefinitions: {},
-        labelList: 'Visites',
-      },
-      dataTable: { colNameObj: {} },
     };
     super.init(endPoint, objectObs);
   }
@@ -441,38 +349,76 @@ export class VisitsService extends ApiService<IVisit> {
 export class IndividualsService extends ApiService<IIndividual> {
   constructor(
     _cacheService: CacheService,
-    _configService: ConfigService,
-    _monitoringObjectService: MonitoringObjectService
+    protected _configServiceG: ConfigServiceG,
+    protected _dataUtilsService: DataUtilsService
   ) {
-    super(_cacheService, _configService, _monitoringObjectService);
+    super(_cacheService, _configServiceG, _dataUtilsService);
     this.init();
   }
   init(): void {
     const endPoint = endPoints.individuals;
     const objectObs: IobjObs<IIndividual> = {
-      properties: {},
-      endPoint: endPoints.individuals,
       objectType: 'individual',
-      label: 'individu',
-      addObjLabel: 'Ajouter un nouvel individu',
-      editObjLabel: 'Editer la individu',
-      detailObjLabel: "Détail de  l'individu",
-      seeObjLabel: "Consulter l'individu",
-      addChildLabel: 'Ajouter un marquage',
       childType: 'marking',
-      deleteObjLabel: "Supprimer l'individu",
-      routeBase: 'individual',
-      id: null,
-      moduleCode: 'generic',
-      schema: {},
-      template: {
-        fieldNames: [],
-        fieldLabels: {},
-        fieldNamesList: [],
-        fieldDefinitions: {},
-        labelList: 'Individus',
-      },
-      dataTable: { colNameObj: {} },
+    };
+    super.init(endPoint, objectObs);
+  }
+}
+
+@Injectable()
+export class ObservationsService extends ApiService<IObservation> {
+  constructor(
+    _cacheService: CacheService,
+    protected _configServiceG: ConfigServiceG,
+    protected _dataUtilsService: DataUtilsService
+  ) {
+    super(_cacheService, _configServiceG, _dataUtilsService);
+    this.init();
+  }
+  init(): void {
+    const endPoint = endPoints.observations;
+    const objectObs: IobjObs<IObservation> = {
+      objectType: 'observation',
+      childType: 'observation_detail',
+    };
+    super.init(endPoint, objectObs);
+  }
+}
+@Injectable()
+export class ObservationDetailsService extends ApiService<IObservationDetail> {
+  constructor(
+    _cacheService: CacheService,
+    protected _configServiceG: ConfigServiceG,
+    protected _dataUtilsService: DataUtilsService
+  ) {
+    super(_cacheService, _configServiceG, _dataUtilsService);
+    this.init();
+  }
+  init(): void {
+    const endPoint = endPoints.observation_details;
+    const objectObs: IobjObs<IObservationDetail> = {
+      objectType: 'observation_detail',
+      childType: undefined,
+    };
+    super.init(endPoint, objectObs);
+  }
+}
+
+@Injectable()
+export class MarkingsService extends ApiService<IMarking> {
+  constructor(
+    _cacheService: CacheService,
+    protected _configServiceG: ConfigServiceG,
+    protected _dataUtilsService: DataUtilsService
+  ) {
+    super(_cacheService, _configServiceG, _dataUtilsService);
+    this.init();
+  }
+  init(): void {
+    const endPoint = endPoints.markings;
+    const objectObs: IobjObs<IMarking> = {
+      objectType: 'marking',
+      childType: undefined,
     };
     super.init(endPoint, objectObs);
   }
