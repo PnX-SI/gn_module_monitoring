@@ -59,18 +59,15 @@ Cette version est l'aboutissement d'une importante refonte technique du module a
 **⚠️ Notes de version**
 
 - Nécessite GeoNature 2.18.0 minimum.
-- Les définitions d'import des protocoles doivent être mises à jour en base de données. Lancez la commande suivante pour chacun de vos sous-modules de suivi dans lesquels vous avez activez l'import :
-
-```sh
-geonature monitorings process_import <nom_module_monitoring> #par ex. "chiro"
-```
-
+- Les définitions d'import des sous-modules doivent être mises à jour en base de données. Lancez la commande suivante pour chacun de vos sous-modules de suivi dans lesquels vous avez activez l'import :
+  ```sh
+    geonature monitorings process_import <nom_sous_module_monitoring> #par ex. "geonature monitorings process_import chiro"
+  ```
 - Le paramètre de configuration `PERMISSION_LEVEL` est obsolète et n'est plus utilisé (#748).
 - Les routes de l'API ont été harmonisées sous un nouveau préfixe `/refacto` (ex. `/monitorings/refacto/<module_code>/config`). Les nouveaux développements et outils externes doivent utiliser ces routes.
 - **Rétrocompatibilité** : les anciennes routes sont conservées dans un blueprint `legacy`, sans préfixe et aux mêmes URL qu'auparavant (`/object/...`, `/sites/config`, `/sites_groups/config`, …). Les outils externes qui appellent l'API du module continuent donc de fonctionner sans modification (#701). Ces routes sont dépréciées et seront supprimées dans une prochaine version.
 - **Route de configuration** : l'ancienne route `GET /monitorings/config/<module_code>` est maintenue et renvoie toujours la configuration au format historique (`get_config_old`). La nouvelle route `GET /monitorings/refacto/<module_code>/config` renvoie la configuration au nouveau format utilisé par le frontend (`get_config`).
 - **Widget de type `area` et `municipalities`** : Si vous aviez le cas particulier d'un champ additionnel de ce type avec la propriété `"multiple": false`, celle-ci n'était pas bien prise en compte (#607). Cela est désormais corrigé et, les données de ce type de champ doivent être modifiées de façon à ne pas stocker les valeurs associées dans des array :
-
   ```sql
   -- Exemple de mise à jour de la propriété commune_aa de la table gn_monitoring.t_site_complements
   -- Requete à adapter :
@@ -78,7 +75,6 @@ geonature monitorings process_import <nom_module_monitoring> #par ex. "chiro"
     --  - nom du champ
     --  - type de données stockées : si id_area alors ::int si code_area alors ::varchar
     --  - filtre de selection utilisé si plusieurs modules ont la propriété commune_aa avec des définitions différentes
-
   WITH data_to_update AS (
   SELECT
   	tsc.id_base_site,
