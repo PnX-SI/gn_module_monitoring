@@ -28,6 +28,7 @@ occhab = pytest.importorskip("gn_module_occhab")
 
 from gn_module_occhab.models import OccurenceHabitat, Station
 
+
 def run_import(client, template_import, content):
     """
     Run an import of a CSV content with the same mappings as an import already done.
@@ -405,7 +406,9 @@ class TestImportMonitoring:
         referenced by their UUID: the other columns of the site and of the visit are mapped but
         empty, and are not reported as missing.
         """
-        content = (Path(__file__).parent / "files" / "children_of_existing_entities.csv").read_text()
+        content = (
+            Path(__file__).parent / "files" / "children_of_existing_entities.csv"
+        ).read_text()
         for before, after in override_in_importfile.items():
             content = content.replace(before, after)
 
