@@ -85,7 +85,7 @@ def cmd_install_monitoring_module(module_code):
     if not (module_code and module_code in available_module_codes):
         if module_code:
             click.secho(
-                f"Le module {module_code} n'est pas présent dans les dossiers de configuration des sous-modules",
+                f"Le module {module_code} n'est pas présent dans le dossier de configuration des sous-modules",
                 fg="red",
             )
         click.secho(f"\nModules disponibles :\n")

@@ -1,8 +1,6 @@
 import pytest
-import shutil
 
 from uuid import uuid4
-from pathlib import Path
 from flask import current_app
 
 from sqlalchemy import select
@@ -69,13 +67,7 @@ def install_module_test_indi(types_site, data_individuals, users):
 
 
 def install_monitoring_module(module_code, type_site, users):
-    # Copy des fichiers du module de test
-    path_gn_monitoring = Path(__file__).absolute().parent.parent.parent.parent.parent
-    path_module_test = path_gn_monitoring / Path(f"contrib/{module_code}")
-    from gn_module_monitoring.config.utils import monitoring_module_config_path
-
-    path_gn_monitoring = monitoring_module_config_path(module_code)
-    shutil.copytree(src=str(path_module_test), dst=str(path_gn_monitoring), dirs_exist_ok=True)
+    # Les protocoles de test sont disponibles via le fixture autouse `tests_sub_modules` (conftest.py)
 
     # Installation du module
     runner = current_app.test_cli_runner()

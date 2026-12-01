@@ -1,3 +1,4 @@
+from backend.gn_module_monitoring.tests.conftest import TESTS_SUB_MODULES_CONFIG_DIR
 from gn_module_monitoring.tests.fixtures.monitoring_modules import (
     install_monitoring_module,
 )
@@ -11,11 +12,12 @@ from gn_module_monitoring.command.utils import (
 )
 from gn_module_monitoring.config.repositories import get_config
 
-from flask import url_for, current_app
+from flask import current_app
 
 from sqlalchemy import func, select, text, inspect
 
-from geonature.utils.env import BACKEND_DIR, DB
+from geonature.utils.env import DB
+
 from geonature.core.imports.models import BibFields, Destination
 
 from gn_module_monitoring.command.cmd import (
@@ -356,7 +358,7 @@ class TestCommands:
     def test_install_protocol_invalid_fields(self, types_site, users):
         module_code = "test"
 
-        with ModificationProtocolContext(module_code, use_contrib=True) as context:
+        with ModificationProtocolContext(module_code) as context:
             # Modification du fichier de configuration pour le rendre invalide
             site_config_file = context.site_config_file
             site_content = json.loads(site_config_file.read_text())
@@ -440,25 +442,15 @@ class ModificationProtocolContext:
     Parameters
     ----------
         module_code: str
-            The module code
-        use_contrib: bool
-            If True, uses contrib/{module_code}/site.json path
-            If False, uses media/monitorings/{module_code}/site.json path
+            The module code (uses tests/protocols/{module_code}/site.json)
         run_update_command: bool
             If True, runs cmd_add_update_import_on_protocole on exit
     """
 
-    def __init__(self, module_code, use_contrib=False, run_update_command=False):
+    def __init__(self, module_code, run_update_command=False):
         self.module_code = module_code
         self.run_update_command = run_update_command
-
-        if use_contrib:
-            path_gn_monitoring = Path(__file__).absolute().parent.parent.parent.parent.parent
-            self.site_config_file = path_gn_monitoring / Path(f"contrib/{module_code}/site.json")
-        else:
-            self.site_config_file = BACKEND_DIR / Path(
-                f"media/monitorings/{module_code}/site.json"
-            )
+        self.site_config_file = TESTS_SUB_MODULES_CONFIG_DIR / module_code / "site.json"
 
         self.init_site_content = self.site_config_file.read_text()
 

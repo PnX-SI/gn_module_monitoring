@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from flask import current_app
 from geonature.tests.fixtures import *
@@ -11,6 +13,25 @@ from gn_module_monitoring.tools.stores.relationships.utils import (
     get_nomenclature,
     get_nomenclature_type,
 )
+from gn_module_monitoring.utils.module import list_available_modules
+
+TESTS_SUB_MODULES_CONFIG_DIR = Path(__file__).parent / "submodules"
+
+
+@pytest.fixture(autouse=True)
+def tests_sub_modules(app, monkeypatch):
+    """Ajoute les protocoles de test (tests/submodules) aux sous-modules disponibles.
+    Les dossiers par défaut (ex. contrib/demo) restent disponibles."""
+    monitorings_config = current_app.config["MONITORINGS"]
+    monkeypatch.setitem(
+        monitorings_config,
+        "SUB_MODULES_CONFIG_DIRS",
+        [str(TESTS_SUB_MODULES_CONFIG_DIR), *monitorings_config["SUB_MODULES_CONFIG_DIRS"]],
+    )
+    monkeypatch.setitem(
+        current_app.extensions[EXTENSION_CODE], "available_modules", list_available_modules()
+    )
+    return TESTS_SUB_MODULES_CONFIG_DIR
 
 
 @pytest.fixture(autouse=True)
