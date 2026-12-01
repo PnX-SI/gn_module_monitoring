@@ -332,6 +332,30 @@ export class MonitoringDatatableGComponent implements OnInit {
     this.onDetailsRow.emit(row);
   }
 
+  canDoAction(action: 'D' | 'U' | 'C'): boolean {
+    return this.obj.functional_cruved.object[action];
+  }
+
+  canDoChildrenAction(action: 'D' | 'U' | 'C', row: any): boolean {
+    return row.functional_cruved.children[action];
+  }
+
+  // tooltipAction(action: 'D' | 'U' | 'C', row: any, default_message: string): string {
+  //   if (this.canDoAction(action, row)) {
+  //     return default_message;
+  //   }
+  //   const af_closed = row.af_opened === false;
+  //   return this.actionService.getActionTooltip(
+  //     row.cruved,
+  //     !af_closed,
+  //     action,
+  //     'Monitoring',
+  //     undefined,
+  //     undefined,
+  //     this._translate
+  //   );
+  // }
+
   editSelectedItem(row) {
     row['id'] = row.pk;
     this.onEditEvent.emit(row);

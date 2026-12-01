@@ -107,6 +107,7 @@ def export_all_observations(module_code, method, export_format):
 
     :returns: Array of dict
     """
+    id_dataset = request.args.get("id_dataset", None, int)
     try:
         export = GenericQueryGeo(
             DB=DB,

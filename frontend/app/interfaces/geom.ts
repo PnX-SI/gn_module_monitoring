@@ -50,6 +50,13 @@ export interface ISite extends IGeomObject {
   id_inventor: number;
   inventor: string[];
   deleted: boolean;
+  functional_cruved: IFunctionalCruved;
+}
+
+export interface IFunctionalCruved 
+{
+  object: {};
+  children: {};
 }
 
 export interface ISiteField extends Omit<ISite, 'types_site'> {

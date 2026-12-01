@@ -20,6 +20,14 @@ from gn_module_monitoring.monitoring.schemas import (
     MonitoringVisitsSchema,
     add_specific_attributes,
 )
+
+from geonature.core.gn_meta.models import (
+    TDatasets
+)
+
+from gn_module_monitoring.monitoring.utils import TranslationServiceMonitoring
+
+
 from gn_module_monitoring.utils.routes import (
     filter_params,
     get_limit_page,
@@ -38,6 +46,12 @@ def delete_visit(scope, _id, module_code):
     visit = db.get_or_404(TMonitoringVisits, _id)
     if not visit.has_instance_permission(scope=scope):
         raise Forbidden(f"User {g.current_user} cannot delete visit {visit.id_base_visit}")
+
+    schema = add_specific_attributes(MonitoringVisitsSchemaCruved, ObjectType.VISIT, module_code)
+    data = schema(exclude=("module",)).dump(visit)
+    if (data["functional_cruved"]["object"]['D']["status"] == False) :
+        raise Forbidden(TranslationServiceMonitoring().translate(data["functional_cruved"]["object"]['D']["reason"]))
+    
     db.session.delete(visit)
     db.session.commit()
     return {"success": "Item is successfully deleted"}, 200
@@ -47,7 +61,7 @@ def delete_visit(scope, _id, module_code):
 @permissions.check_cruved_scope("C", object_code="MONITORINGS_VISITES")
 def post_visit(module_code):
     post_data = dict(request.get_json())
-    return create_or_update_visit(post_data, module_code=module_code)
+    return create_or_update_visit(post_data, action = "C", module_code=module_code)
 
 
 @blueprint_api.route("/<string:module_code>/visits/<int:_id>", methods=["PATCH"])
@@ -59,7 +73,7 @@ def patch_visit(scope, module_code: str, _id: int):
     post_data = dict(request.get_json())
     if not "id_base_visit" in post_data:
         post_data["id_base_visit"] = _id
-    return create_or_update_visit(post_data, module_code=module_code)
+    return create_or_update_visit(post_data, action = "U", module_code=module_code)
 
 
 @blueprint_api.route("/visits", methods=["GET"])
@@ -80,9 +94,11 @@ def get_visits(module_code=None):
     ids_modules_allowed = [module["id_module"] for module in modules if module["cruved"]["R"]]
 
     query = select(TMonitoringVisits)
-    query = query.options(joinedload(TMonitoringVisits.module)).where(
-        TMonitoringVisits.id_module.in_(ids_modules_allowed)
-    )
+    query = query.options(
+        joinedload(TMonitoringVisits.module),
+        joinedload(TMonitoringVisits.dataset).joinedload(TDatasets.acquisition_framework),
+    ).where(TMonitoringVisits.id_module.in_(ids_modules_allowed))
+    
     query = filter_params(TMonitoringVisits, query=query, params=params)
     query = sort(model=TMonitoringVisits, query=query, sort=sort_label, sort_dir=sort_dir)
     if module_code:
@@ -124,7 +140,7 @@ def get_visit_by_id(scope, module_code, id):
     return data
 
 
-def create_or_update_visit(post_data: dict, module_code: str = "generic"):
+def create_or_update_visit(post_data: dict, action: str, module_code: str = "generic"):
     """
     Create or update a visit.
 
@@ -144,6 +160,14 @@ def create_or_update_visit(post_data: dict, module_code: str = "generic"):
         raise e
     db.session.add(visit)
     db.session.commit()
-
     schema = add_specific_attributes(MonitoringVisitsSchema, ObjectType.VISIT, module_code)
-    return schema().dump(visit)
+    ret = schema(exclude=("module",)).dump(visit)
+    if (ret["functional_cruved"]["object"][action]["status"] == False) :
+        db.session.rollback()
+        raise Forbidden(TranslationServiceMonitoring().translate(ret["functional_cruved"]["object"][action]["reason"]))
+    
+    
+
+    
+
+    return ret

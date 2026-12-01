@@ -28,6 +28,8 @@ export class MonitoringFormGLayoutComponent {
   @Input() saveAndAddChildrenSpinner: boolean;
   @Input() canUpdate: boolean;
   @Input() canDelete: boolean;
+  @Input() canUpdateTooltip: string;
+  @Input() canDeleteTooltip: string;
   @Input() toolTipNotAllowed: string;
   @Input() addChildren: boolean;
   @Input() deleteSpinner: boolean;

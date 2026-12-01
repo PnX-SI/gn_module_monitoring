@@ -198,6 +198,7 @@ export class MonitoringGeomComponent implements OnInit {
         objectType: objType,
         moduleCode: this.moduleCode,
         canCreateObj: this._permissionService.modulePermission[objType]?.C > 0 || false,
+        canCreateObjTooltip : null,
         canCreateChild: canCreateChild,
         defaultFilters: config?.filters || {},
       };
@@ -205,6 +206,17 @@ export class MonitoringGeomComponent implements OnInit {
     }
     this.dataTableConfig = dataTableConfig;
   }
+
+  setCanCreateObj(functionalCruved : any)
+  {
+    
+    for (let t of this.dataTableConfig)
+    {
+      t["canCreateObj"] = functionalCruved["C"].status;
+      t["canCreateObjTooltip"] = functionalCruved["C"].reason;
+    }
+  }
+
 
   setDataTableObjData(
     data: {

@@ -81,7 +81,7 @@
                 [ngClass]="{ isDisableBtn: !dataTableConfig[i].canCreateObj }"
                 class="btn btn-success float-right"
                 (click)="dataTableConfig[i].canCreateObj ? navigateToAddObj() : null"
-                [matTooltip]="dataTableConfig[i].canCreateObj ? null : toolTipNotAllowed"
+                [matTooltip]="dataTableConfig[i].canCreateObj ? null : dataTableConfig[i].canCreateObjTooltip | translate"
               >
                 <i
                   class="fa fa-plus"
@@ -153,7 +153,7 @@
                         placeholder="{{ dataTableConfig[i].childType }}"
                         label="{{ 'Monitoring.Sites.addVisit' | translate }}"
                         [iconOrButton]="icon"
-                        [canCreateChild]="dataTableConfig[i].canCreateChild"
+                        [canCreateChild]="dataTableConfig[i].canCreateChild && canDoAction('C').status"
                         [item]="row"
                         (onDeployed)="addChildrenVisit(row)"
                         (onSaved)="saveOptionChild(row, $event)"
@@ -162,19 +162,13 @@
                     <ng-template #addChildrenTemplate>
                       <ng-container>
                         <a
-                          [ngClass]="{ isDisableBtn: !dataTableConfig[i].canCreateChild }"
+                          [ngClass]="{ isDisableBtn: !canDoChildrenAction('C', row).status}"
                           class="nav-link link cell-link"
-                          (click)="
-                            dataTableConfig[i].canCreateChild
-                              ? navigateToAddChildren(null, row, obj?.siteId)
-                              : null
-                          "
-                          [matTooltip]="
-                            dataTableConfig[i].canCreateChild ? labelAdd : toolTipNotAllowed
-                          "
+                          (click)="canDoChildrenAction('C', row).status ? navigateToAddChildren(null, row, obj?.siteId) : null"
+                          [matTooltip]="(canDoChildrenAction('C', row).status ? labelAdd : canDoChildrenAction('C', row).reason) | translate"
                         >
                           <i
-                            [ngClass]="{ isDisableIcon: !dataTableConfig[i].canCreateChild }"
+                            [ngClass]="{ isDisableIcon: !canDoChildrenAction('C', row).status }"
                             class="fa fa-plus"
                             aria-hidden="true"
                           ></i>
@@ -184,36 +178,28 @@
                   </span>
                   <!--  -->
                   <a
-                    [ngClass]="{ isDisableBtn: !row.cruved['U'] }"
+                    [ngClass]="{ isDisableBtn: !canDoChildrenAction('U', row).status}"
                     class="nav-link link cell-link"
-                    (click)="row.cruved['U'] ? editSelectedItem(row) : null"
-                    [matTooltip]="row.cruved['U'] ? labelEdit : toolTipNotAllowed"
+                    (click)="canDoChildrenAction('U', row).status ? editSelectedItem(row) : null"
+                    [matTooltip]="(canDoChildrenAction('U', row).status ? labelEdit : canDoChildrenAction('U', row).reason) | translate"
                   >
                     <i
-                      [ngClass]="{ isDisableIcon: !row.cruved['U'] }"
+                      [ngClass]="{ isDisableIcon: !canDoChildrenAction('U', row).status }"
                       class="fa fa-edit"
                       aria-hidden="true"
                     ></i>
                   </a>
 
                   <!-- On ne peut supprimer un objet que s'il n'a pas d'enfant -->
-                  <ng-container
-                    *ngIf="
-                      (row['nb_sites'] ||
-                        0 + row['nb_visits'] ||
-                        0 + row['nb_observations'] ||
-                        0 + row['nb_marking_events'] ||
-                        0) == 0
-                    "
-                  >
+                  <ng-container>
                     <a
-                      [ngClass]="{ isDisableBtn: !row.cruved['D'] }"
+                      [ngClass]="{ isDisableBtn: !canDoChildrenAction('D', row).status }"
                       class="nav-link link cell-link"
-                      (click)="row.cruved['D'] ? alertMessage(row) : null"
-                      [matTooltip]="row.cruved['D'] ? labelDelete : toolTipNotAllowed"
+                      (click)="canDoChildrenAction('D', row).status ? alertMessage(row) : null"
+                      [matTooltip]="(canDoChildrenAction('D', row).status ? labelDelete : canDoChildrenAction('D', row).reason) | translate"
                     >
                       <i
-                        [ngClass]="{ isDisableIcon: !row.cruved['D'] }"
+                        [ngClass]="{ isDisableIcon: !canDoChildrenAction('D', row).status  }"
                         class="fa fa-trash"
                         aria-hidden="true"
                       ></i>

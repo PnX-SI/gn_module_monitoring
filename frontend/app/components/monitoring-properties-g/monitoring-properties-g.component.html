@@ -118,7 +118,7 @@
       color="primary"
       class="mr-2"
       (click)="editPermission ? onEditClick() : null"
-      [matTooltip]="editPermission ? null : toolTipNotAllowed"
+      [matTooltip]="editPermission ? null : editPermissionTooltip | translate"
       [disabled]="!editPermission"
     >
       {{ 'Monitoring.Module.Edit' | translate }}

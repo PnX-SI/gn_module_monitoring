@@ -41,6 +41,7 @@ export class MonitoringPropertiesGComponent implements OnInit {
   public toolTipNotAllowed: string = TOOLTIPMESSAGEALERT;
   public userPermission: any;
   public editPermission: boolean = false;
+  public editPermissionTooltip: string = "";
 
   constructor(
     private _configServiceG: ConfigServiceG,
@@ -65,7 +66,20 @@ export class MonitoringPropertiesGComponent implements OnInit {
   hasEditPermission(): boolean {
     const objectCruved = this.obj?.cruved ?? {};
     const userPermission = this.userPermission?.[this.objectType] ?? {};
-    return (objectCruved['U'] ?? 0) > 0 || (userPermission['U'] ?? 0) > 0;
+    const permission1 = (objectCruved['U'] ?? 0) > 0 || (userPermission['U'] ?? 0) > 0;
+    if (permission1 == false)
+    {
+      this.editPermissionTooltip = "toolTipNotAllowed";
+      return false;
+    }
+    const permission2 = this.obj?.functional_cruved.object["U"].status;
+    if (permission2  == false)
+    {
+      this.editPermissionTooltip = this.obj?.functional_cruved.object["U"].reason;
+    }
+
+    return permission2;
+    
   }
 
   onEditClick() {

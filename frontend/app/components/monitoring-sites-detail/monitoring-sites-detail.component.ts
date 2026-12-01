@@ -106,6 +106,7 @@ export class MonitoringSitesDetailComponent extends MonitoringGeomComponent impl
         .resolveObjectProperties(this.objectData, fieldsConfig)
         .subscribe((data) => {
           this.objectDataResolved = data;
+          this.setCanCreateObj(data.functional_cruved.children);
         });
 
       if (this.parentPath.includes('sites_group')) {

@@ -54,7 +54,9 @@ export class MonitoringFormGComponent implements OnInit, AfterViewInit {
   // Nombre d'objets validés depuis le début de la saisie enchaînée
   public chainedCount = 0;
   public canUpdate: boolean = false;
+  public canUpdateTooltip: string = "";
   public canDelete: boolean = false;
+  public canDeleteTooltip: string = "";
   public addChildren: boolean = false;
   public formsDefinition: JsonData;
   public userPermission: any;
@@ -179,29 +181,32 @@ export class MonitoringFormGComponent implements OnInit, AfterViewInit {
     // droits sur l'objet lui-même (scope « mes données » / « mon organisme »), calculés par l'API
     const objectCruved = this.objectType != 'module' ? this.object?.cruved : undefined;
 
-    this.canUpdate = isCreate
-      ? objectPermission['C'] > 0
-      : objectCruved
-        ? !!objectCruved['U']
-        : objectPermission['U'] > 0;
 
-    if (isCreate || this.objectType == 'module') {
-      this.canDelete = false;
-      return;
+
+    if (isCreate)
+    {
+      if (this.objectType == "module")
+      {
+        this.canDelete = false;
+        return;
+      }
+
+      this.canUpdate = objectPermission['C'] > 0;
+      
+    }
+    else
+    {
+      this.canUpdate = objectCruved ? !!objectCruved['U'] : objectPermission['U'] > 0;
+      if (this.canUpdate == true)
+      {
+        this.canUpdate = this.object.functional_cruved["object"]["U"].status;
+        this.canUpdateTooltip = this.object.functional_cruved["object"]["U"].reason;
+      }
+
+      this.canDelete = this.object.functional_cruved["object"]["D"].status;
+      this.canDeleteTooltip = this.object.functional_cruved["object"]["D"].reason;
     }
 
-    const nbChildren =
-      (this.object['nb_sites'] || 0) +
-      (this.object['nb_visits'] || 0) +
-      (this.object['nb_observations'] || 0) +
-      (this.object['nb_marking_events'] || 0);
-
-    if (nbChildren > 0) {
-      this.canDelete = false;
-      this.toolTipNotAllowed = TOOLTIPMESSAGEALERT_CHILD;
-    } else {
-      this.canDelete = objectCruved ? !!objectCruved['D'] : objectPermission['D'] > 0;
-    }
   }
 
   ngOnInit() {

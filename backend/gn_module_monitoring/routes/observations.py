@@ -1,6 +1,7 @@
 from marshmallow import EXCLUDE
 from geonature.utils.env import db
 from geonature.core.gn_permissions.decorators import check_cruved_scope
+from sqlalchemy.orm import joinedload
 from gn_module_monitoring import MODULE_CODE
 from gn_module_monitoring.constants import ObjectType
 from gn_module_monitoring.blueprint import blueprint_api
@@ -26,6 +27,12 @@ from gn_module_monitoring.utils.routes import (
     paginate_scope,
     process_json_data_for_db_upsert,
 )
+
+from geonature.core.gn_meta.models import (
+    TDatasets
+)
+
+
 from sqlalchemy import select
 from gn_module_monitoring.utils.routes import sort
 from werkzeug.datastructures import MultiDict
@@ -34,6 +41,8 @@ from werkzeug.exceptions import Forbidden
 from geonature.core.gn_permissions import decorators as permissions
 
 from flask import request, g
+
+from gn_module_monitoring.monitoring.utils import TranslationServiceMonitoring
 
 
 @blueprint_api.route("/<string:module_code>/observations", methods=["GET"])
@@ -122,6 +131,13 @@ def delete_observation(scope, _id, module_code):
         raise Forbidden(
             f"User {g.current_user} cannot delete observation {observation.id_observation}"
         )
+
+    
+    schema = add_specific_attributes(MonitoringObservationsSchema, ObjectType.OBSERVATION, module_code)
+    ret = schema().dump(observation)
+    if (ret["functional_cruved"]["object"]['D']["status"] == False) :
+        raise Forbidden(TranslationServiceMonitoring().translate(ret["functional_cruved"]["object"]['D']["reason"]))
+    
     db.session.delete(observation)
     db.session.commit()
     return {"success": "Item is successfully deleted"}, 200
@@ -131,7 +147,7 @@ def delete_observation(scope, _id, module_code):
 @permissions.check_cruved_scope("C", object_code="MONITORINGS_VISITES")
 def post_observation(module_code):
     post_data = dict(request.get_json())
-    return create_or_update_observation(post_data, module_code=module_code)
+    return create_or_update_observation(post_data, action = "C", module_code=module_code)
 
 
 @blueprint_api.route("/<string:module_code>/observations/<int:_id>", methods=["PATCH"])
@@ -145,10 +161,10 @@ def patch_observation(scope, module_code: str, _id: int):
     post_data = dict(request.get_json())
     if not "id_observation" in post_data:
         post_data["id_observation"] = _id
-    return create_or_update_observation(post_data, module_code=module_code)
+    return create_or_update_observation(post_data, action = "U", module_code=module_code)
 
 
-def create_or_update_observation(post_data: dict, module_code: str = "generic"):
+def create_or_update_observation(post_data: dict,  action: str, module_code: str = "generic"):
     """
     Create or update a observation.
 
@@ -175,6 +191,15 @@ def create_or_update_observation(post_data: dict, module_code: str = "generic"):
 
     db.session.add(observation)
     db.session.commit()
+    
+    schema = add_specific_attributes(MonitoringObservationsSchema, ObjectType.OBSERVATION, module_code)
+    ret = schema().dump(observation)    
+    if (ret["functional_cruved"]["object"][action]["status"] == False) :
+        db.session.rollback()
+        raise Forbidden(ret["functional_cruved"]["object"][action]["reason"])
+    
+
+    
 
     schema = add_specific_attributes(
         MonitoringObservationsSchema, ObjectType.OBSERVATION, module_code

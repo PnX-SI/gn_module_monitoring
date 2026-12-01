@@ -1,4 +1,79 @@
 from geonature.utils.errors import GeoNatureError
+import json
+from enum import Enum
+
+
+class FunctionalCruvedReason(Enum) :
+    ClosedAcquisitionFrame = "Monitoring.FunctionalPermission.ClosedAcquisitionFrame"
+    InactiveSite = "Monitoring.FunctionalPermission.InactiveSite"
+    HasChildren = "Monitoring.FunctionalPermission.HasChildren"
+    CannotBeModified = "Monitoring.FunctionalPermission.CannotBeModified"
+    DefaultValue = "Monitoring.FunctionalPermission.DefaultValue"
+    
+    
+
+
+class FunctionalCruvedGetter :
+
+    def __init__(self) :
+        self._cruved = FunctionalCruved()
+        self._cruvedChildren = FunctionalCruved()
+        
+    def canDo(self, action) :
+        return self._cruved.canDo(action)
+
+    def canDoChild(self, action) :
+        return self._cruvedChildren.canDo(action)
+
+    def setCanDo(self, action, value, reason = None) :
+        self._cruved.setCanDo(action, value, reason)
+
+    def setChildrenCanDo(self, action, value, reason = None) :
+        self._cruvedChildren.setCanDo(action, value, reason)
+
+    def serialize(self) :
+        return {"object" : self._cruved.serialize(), "children" : self._cruvedChildren.serialize()}
+
+class FunctionalCruved :
+    def __init__(self) :
+        self._cruved = {}
+        for action in ['C', 'R', 'U', 'V', 'E', 'D'] :
+            self._cruved[action] = FunctionalCruvedItem(action)
+
+    def _checkExist(self, action) :
+        if (not action in self._cruved) :
+            raise Exception("The action " + action + " is unknown, you probably have a problem in your code")
+
+    def setCanDo(self, action, value, reason = FunctionalCruvedReason.DefaultValue) :
+        self._checkExist(action)
+        self._cruved[action].status = value
+        self._cruved[action].reason = reason
+
+    def canDo(self, action) :
+        self._checkExist(action)
+        return self._cruved['action']
+
+    def serialize(self) :
+        ret = {}
+        for k, v in self._cruved.items() :
+            ret[k] = {"status" : v.status, "reason" : v.reason.value }
+        return ret
+
+    
+        
+class FunctionalCruvedItem :
+
+    def __init__(self, action) :
+        self.action = action
+        self.status : bool = True
+        self.reason : FunctionalCruvedReason = FunctionalCruvedReason.DefaultValue
+
+
+
+
+
+
+    
 
 
 class MonitoringDefinitions:
