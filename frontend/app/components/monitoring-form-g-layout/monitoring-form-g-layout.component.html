@@ -51,7 +51,10 @@
         ></mat-slide-toggle>
       </span>
     </div>
-    <form [formGroup]="form">
+    <form
+      [formGroup]="form"
+      [attr.data-cy]="'monitoring-' + objectType?.replace('_', '') + '-form'"
+    >
       <p
         class="alert alert-warning"
         style="display: inline-block"
@@ -79,6 +82,7 @@
       <div
         class="alert alert-danger"
         *ngIf="validationError?.length"
+        [attr.data-cy]="'monitoring-' + objectType?.replace('_', '') + '-validation-error'"
       >
         <ul class="mb-0 pl-3">
           <li *ngFor="let message of validationError">{{ message }}</li>
@@ -93,6 +97,7 @@
           [matTooltip]="canUpdate ? null : toolTipNotAllowed"
           (click)="canUpdate ? submitForm.emit(true) : notAllowed.emit()"
           [disabled]="!form.valid || !formReady"
+          [attr.data-cy]="'monitoring-' + objectType?.replace('_', '') + '-validate-add-children'"
         >
           <span
             [ngClass]="{ 'hide-spinner': !saveAndAddChildrenSpinner }"
@@ -110,6 +115,7 @@
           [matTooltip]="canUpdate ? null : toolTipNotAllowed"
           (click)="canUpdate ? submitForm.emit(false) : notAllowed.emit()"
           [disabled]="!form.valid || !formReady"
+          [attr.data-cy]="'monitoring-' + objectType?.replace('_', '') + '-validate'"
         >
           <span
             [ngClass]="{ 'hide-spinner': !saveSpinner }"
@@ -128,6 +134,7 @@
           mat-raised-button
           color="warn"
           class="float-left"
+          [attr.data-cy]="'monitoring-' + objectType?.replace('_', '') + '-cancel'"
           (click)="cancelEdit.emit()"
         >
           {{ 'Monitoring.Form.Cancel' | translate }}

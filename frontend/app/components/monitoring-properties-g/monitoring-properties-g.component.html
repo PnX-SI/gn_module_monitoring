@@ -117,6 +117,7 @@
       mat-stroked-button
       color="primary"
       class="mr-2"
+      data-cy="monitoring-properties-edit"
       (click)="editPermission ? onEditClick() : null"
       [matTooltip]="editPermission ? null : toolTipNotAllowed"
       [disabled]="!editPermission"

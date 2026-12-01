@@ -25,7 +25,8 @@
           color="primary"
           [ngClass]="{ isDisableBtn: !canAccessSite }"
           [disabled]="!canAccessSite"
-          [routerLink]="'object/generic/sites_group'" 
+          [routerLink]="'object/generic/sites_group'"
+          data-cy="monitoring-modules-site-manager"
         >
           {{ 'Monitoring.Module.SiteManager' | translate }}
           <mat-icon> map</mat-icon>

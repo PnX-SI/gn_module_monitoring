@@ -80,6 +80,7 @@
                 color="primary"
                 [ngClass]="{ isDisableBtn: !dataTableConfig[i].canCreateObj }"
                 class="btn btn-success float-right"
+                [attr.data-cy]="'monitoring-' + dataTableConfig[i].objectType.replace('_', '') + '-add'"
                 (click)="dataTableConfig[i].canCreateObj ? navigateToAddObj() : null"
                 [matTooltip]="dataTableConfig[i].canCreateObj ? null : toolTipNotAllowed"
               >
