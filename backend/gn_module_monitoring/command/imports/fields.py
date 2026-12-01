@@ -108,10 +108,15 @@ def determine_field_type(field_data: dict) -> str:
         - multi_select: bool, optionnel
             Drapeau alternatif pour valeurs multiples (défaut: False)
 
+        - values: list, optionnel
+            Valeurs possibles d'un widget `datalist` (valeurs simples ou objets
+            ``{"label": ..., "value": ...}``) : le type est alors déduit de ces valeurs (voir
+            ``values_field_type``).
+
     Returns
     -------
     str
-        Type SQL du champ en majuscules ('VARCHAR', 'INTEGER', etc.)
+        Type SQL du champ en minuscules ('varchar', 'integer', 'integer[]', etc.)
     """
     type_widget = field_data.get("type_widget", "text")
     type_util = field_data.get("type_util")
@@ -127,6 +132,9 @@ def determine_field_type(field_data: dict) -> str:
         field_type = "integer"
     elif type_util in OTHER_TYPE_UTILS:
         field_type = type_util
+    # Datalist avec une liste de valeurs (sans API) : type déduit des valeurs
+    elif type_widget == "datalist" and field_data.get("values"):
+        field_type = values_field_type(field_data["values"], multiple)
     # Sinon, on utilise le type définit par le widget
     elif type_widget in TYPE_WIDGET:
         field_type = TYPE_WIDGET[type_widget]
@@ -136,6 +144,42 @@ def determine_field_type(field_data: dict) -> str:
         return field_type + "[]"
 
     return field_type
+
+
+def values_field_type(values: list, multiple: bool = False) -> str:
+    """
+    Déduit le type SQL d'un champ à partir de sa liste de valeurs possibles (propriété `values`
+    d'un widget `datalist`), les valeurs étant enregistrées telles quelles par le formulaire.
+
+    Parameters
+    ----------
+    values : list
+        Valeurs possibles : valeurs simples (``["Absence", "Présence"]``) ou objets
+        ``{"label": ..., "value": ...}``.
+    multiple : bool, optional
+        Si le champ permet plusieurs valeurs (seuls les tableaux d'entiers et de textes sont
+        gérés par l'import), par défaut False.
+
+    Returns
+    -------
+    str
+        - ``"integer"`` si toutes les valeurs sont des entiers (ex. ``[1, 2]``) ;
+        - ``"number"`` si ce sont des nombres dont au moins un décimal (ex. ``[0.25, 4]``),
+          ou ``"varchar"`` pour un champ multiple ;
+        - ``"varchar"`` sinon (ex. ``["N", "S"]``, ``["1", "2"]``).
+    """
+    raw_values = [v.get("value") if isinstance(v, dict) else v for v in values]
+    raw_values = [v for v in raw_values if v is not None]
+    # bool est une sous-classe de int : un booléen n'est pas un entier ici
+    if raw_values and all(isinstance(v, int) and not isinstance(v, bool) for v in raw_values):
+        return "integer"
+    if (
+        raw_values
+        and not multiple
+        and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in raw_values)
+    ):
+        return "number"
+    return "varchar"
 
 
 def get_core_column_field_type(entity_code: str, field_name: str, field_type: str) -> str:
