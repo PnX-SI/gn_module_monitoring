@@ -21,7 +21,7 @@ def _clear_monitoring_caches(app):
     On vide donc les caches avant et après chaque test."""
 
     def clear():
-        current_app.extensions[EXTENSION_CODE]["modules"].clear()
+        current_app.extensions[EXTENSION_CODE]["loaded_modules"].clear()
         get_nomenclature_type.cache_clear()
         get_nomenclature.cache_clear()
 

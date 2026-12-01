@@ -15,13 +15,12 @@ from geonature.utils.errors import GeoNatureError
 from geonature.utils.config import config as gn_config
 from geonature.core.gn_commons.models import BibTablesLocation, TModules
 
+from gn_module_monitoring import EXTENSION_CODE
 from gn_module_monitoring.monitoring.models import TMonitoringModules
 from gn_module_monitoring.modules.repositories import get_module
 from gn_module_monitoring.utils.routes import query_all_types_site_from_module_id
 from gn_module_monitoring.utils.utils import extract_keys
 from gn_module_monitoring.command.imports.constant import MULTI_TYPE_WIDGET
-
-SUB_MODULE_CONFIG_DIR = Path(gn_config["MEDIA_FOLDER"]) / "monitorings/"
 
 SITES_GROUP_CONFIG = {
     "type_widget": "datalist",
@@ -35,7 +34,7 @@ SITES_GROUP_CONFIG = {
 
 
 def monitoring_module_config_path(module_code):
-    return SUB_MODULE_CONFIG_DIR / module_code
+    return current_app.extensions[EXTENSION_CODE]["available_modules"][module_code]["path"]
 
 
 def get_monitoring_module(module_code):

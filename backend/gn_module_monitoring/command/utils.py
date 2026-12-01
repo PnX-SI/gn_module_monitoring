@@ -41,9 +41,11 @@ from geonature.core.imports.models import (
 )
 
 
+from flask import current_app
+
+from gn_module_monitoring import EXTENSION_CODE
 from gn_module_monitoring.config.utils import (
     json_from_file,
-    SUB_MODULE_CONFIG_DIR,
 )
 
 from gn_module_monitoring.utils.utils import extract_keys
@@ -107,16 +109,13 @@ def available_modules():
     """
     renvoie la liste des modules disponibles non encore installés
     """
-    installed_module_codes = list(map(lambda x: x["module_code"], installed_modules()))
     available_modules_ = []
-    for root, dirs, files in os.walk(SUB_MODULE_CONFIG_DIR, followlinks=True):
-        for d in dirs:
-            module_file = Path(root) / d / "module.json"
-            if d in installed_module_codes or not module_file.exists():
-                continue
-            module = json_from_file(module_file)
-            available_modules_.append({**module, "module_code": d})
-        break
+    for module_code, module in current_app.extensions[EXTENSION_CODE]["available_modules"].items():
+        if module["installed"]:
+            continue
+        available_modules_.append(
+            {**json_from_file(module["path"] / "module.json"), "module_code": module_code}
+        )
     return available_modules_
 
 

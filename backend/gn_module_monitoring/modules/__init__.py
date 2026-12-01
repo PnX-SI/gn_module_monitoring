@@ -148,11 +148,11 @@ class MonitoringModule(UserDict):
 def get_module(module_code):
     if module_code == MODULE_CODE:
         module_code = "generic"
-    if module_code not in current_app.extensions[EXTENSION_CODE]["modules"]:
-        current_app.extensions[EXTENSION_CODE]["modules"][module_code] = MonitoringModule(
+    if module_code not in current_app.extensions[EXTENSION_CODE]["loaded_modules"]:
+        current_app.extensions[EXTENSION_CODE]["loaded_modules"][module_code] = MonitoringModule(
             module_code
         )
-    return current_app.extensions[EXTENSION_CODE]["modules"][module_code]
+    return current_app.extensions[EXTENSION_CODE]["loaded_modules"][module_code]
 
 
 def invalidate_module(module_code):
@@ -163,7 +163,7 @@ def invalidate_module(module_code):
     """
     if module_code == MODULE_CODE:
         module_code = "generic"
-    current_app.extensions[EXTENSION_CODE]["modules"].pop(module_code, None)
+    current_app.extensions[EXTENSION_CODE]["loaded_modules"].pop(module_code, None)
 
 
 def get_entity_or_404(module_code, object_type):

@@ -15,6 +15,8 @@ class GnModuleSchemaConf(Schema):
     CODE_OBSERVERS_LIST = fields.String(load_default="obsocctax")
     # choose between raising errors or printing warnings
     STRICT = fields.Boolean(load_default=False)
+    # Répertoires contenant les configurations des sous-modules de suivi
+    SUB_MODULES_CONFIG_DIRS = fields.List(fields.String())
 
     # Obsolète : les objets de permission associés à chaque type d'objet
     # sont définis par PERMISSION_OBJECT_CODES (gn_module_monitoring.constants)

@@ -5,6 +5,7 @@ charge les routes présentes dans le dossier route
 
 import json
 import logging
+from pathlib import Path
 
 import click
 from flask import Blueprint, current_app, g, request
@@ -24,6 +25,7 @@ from gn_module_monitoring.monitoring.admin import BibTypeSiteView
 from gn_module_monitoring.command.cmd import commands  # noqa: E402
 from gn_module_monitoring.tools.stores import BaseStore
 from gn_module_monitoring.tools.widgets import BaseWidget
+from gn_module_monitoring.utils.module import list_available_modules
 
 log = logging.getLogger()
 
@@ -37,8 +39,18 @@ blueprint_api = Blueprint("api", __name__, url_prefix="/refacto")
 
 @blueprint.record
 def init_monitoring(state):
+    # La valeur par défaut de SUB_MODULES_CONFIG_DIRS utilise MEDIA_FOLDER, or la config
+    # monitoring ne peut pas importer la config GeoNature sans dépendance circulaire, d’où setdefault ici:
+    current_app.config["MONITORINGS"].setdefault(
+        "SUB_MODULES_CONFIG_DIRS",
+        [
+            str(Path(__file__).resolve().parents[2] / "contrib"),
+            str(Path(current_app.config["MEDIA_FOLDER"]) / "monitorings"),
+        ],
+    )
     current_app.extensions[EXTENSION_CODE] = {
-        "modules": {},  # loaded monitoring modules
+        "available_modules": list_available_modules(),  # all sub-modules, installed or not
+        "loaded_modules": {},  # loaded monitoring modules, loaded when requested
     }
 
 

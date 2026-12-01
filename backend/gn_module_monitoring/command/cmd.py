@@ -5,12 +5,15 @@ from sqlalchemy.sql import select
 from sqlalchemy import exists
 from marshmallow import ValidationError
 
+from flask import current_app
+
 from geonature.utils.env import DB
 from geonature.core.gn_synthese.models import TSources
 from geonature.core.gn_synthese.utils.process import import_from_table
 from geonature.core.gn_commons.models import TModules
 from geonature.core.imports.models import Destination
 
+from gn_module_monitoring import EXTENSION_CODE
 from gn_module_monitoring.monitoring.models import TMonitoringModules
 from gn_module_monitoring.modules import get_module, invalidate_module
 from gn_module_monitoring.config.utils import (
@@ -62,16 +65,10 @@ def cmd_install_monitoring_module(module_code):
 
     Commande d'installation
     params :
-        - module_config_dir_path (str) : chemin du répertoire
-                où se situe les fichiers de configuration du module
-        - module_code (str): code du module (par defaut la dernière partie de module_config_dir_path )
+        - module_code (str): code du module (par defaut le nom du dossier du module)
     """
-    # module_config_dir_path = Path(module_config_dir_path)
-    # module_code = module_code or module_config_dir_path.name
-
     # Check module code_name
     module_code = None if module_code in ("", None) else module_code
-    module_config_dir_path = ""
     if module_code and not check_module_code_name(module_code):
         click.secho(
             f"Le nom du module {module_code} n'est pas valide !",
@@ -83,13 +80,12 @@ def cmd_install_monitoring_module(module_code):
         click.secho(f"Le module {module_code} est déjà installé !\n")
         return
 
-    if module_code:
-        module_config_dir_path = monitoring_module_config_path(module_code)
+    available_module_codes = current_app.extensions[EXTENSION_CODE]["available_modules"]
 
-    if not (module_code and (module_config_dir_path / "module.json").is_file()):
+    if not (module_code and module_code in available_module_codes):
         if module_code:
             click.secho(
-                f"Le module {module_code} n'est pas présent dans le dossier {module_config_dir_path}",
+                f"Le module {module_code} n'est pas présent dans les dossiers de configuration des sous-modules",
                 fg="red",
             )
         click.secho(f"\nModules disponibles :\n")
@@ -113,8 +109,11 @@ def cmd_install_monitoring_module(module_code):
         return
 
     monitoring_module = get_module(module_code)
+    module_config_dir_path = monitoring_module_config_path(module_code)
 
-    click.secho(f"Installation du sous-module monitoring {module_code}")
+    click.secho(
+        f"Installation du sous-module monitoring {module_code} depuis {module_config_dir_path}"
+    )
 
     # process Synthese
     process_sql_files(dir=None, module_code=module_code, depth=1)

@@ -6,3 +6,6 @@
 
 # code of the observator list -- utilisateurs.t_listes
 #CODE_OBSERVERS_LIST = "obsocctax"
+
+# directories containing the configuration of the monitoring sub-modules
+#SUB_MODULES_CONFIG_DIRS = ["/path/to/monitorings/"]
