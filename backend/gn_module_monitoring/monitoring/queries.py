@@ -61,14 +61,6 @@ class GnMonitoringGenericFilter:
         return query.where(and_query)
 
     @classmethod
-    def sort(cls, query: Select, label: str, direction: str):
-        order_by = getattr(cls, label)
-        if direction == "desc":
-            order_by = order_by.desc()
-
-        return query.order_by(nulls_last(order_by))
-
-    @classmethod
     def _get_cruved_scope(cls, module_code=None, object_code=None, user=None):
         if user is None:
             user = g.current_user

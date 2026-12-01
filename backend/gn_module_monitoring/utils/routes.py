@@ -98,9 +98,6 @@ def sort(
     if sort_dir not in ["desc", "asc"]:
         return query
 
-    if getattr(query, "sort", None):
-        return query.sort(label=sort, direction=sort_dir)
-
     if getattr(model, sort, None):
         order_by = getattr(model, sort)
         if sort_dir == "desc":
