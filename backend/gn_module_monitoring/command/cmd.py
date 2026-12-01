@@ -120,19 +120,10 @@ def cmd_install_monitoring_module(module_code):
     # process Exports
     process_sql_files(dir=None, module_code=module_code, depth=None, allowed_files=None)
 
-    module_desc = monitoring_module.entities["module"].data.get("module_desc")
-    module_label = monitoring_module.entities["module"].data.get("module_label")
+    module_label = monitoring_module.entities["module"]["module_label"]
     synthese_object = (
         monitoring_module.get("synthese_object") or "observation"
     )  # pour retrouver la page depuis la synthese
-
-    if not (module_desc and module_label):
-        click.secho(
-            f"Veuillez renseigner les valeurs des champs module_label \
-et module_desc dans le fichier {module_config_dir_path}/module.json",
-            fg="red",
-        )
-        return
 
     module_data = {
         "module_picto": "fa-puzzle-piece",

@@ -15,8 +15,8 @@ class ModuleEntityConfigSchema(BaseEntityConfigSchema):
     # Lu par le frontend (monitoring-geom-component.ts) pour le bouton "Téléchargements"
     export_csv = ma.fields.Raw()
     # Lus par la commande d'installation (command/cmd.py) et stockés dans TMonitoringModules
-    module_label = ma.fields.Str()
-    module_desc = ma.fields.Str()
+    module_label = ma.fields.Str(required=True)
+    module_desc = ma.fields.Str(required=True)
     b_draw_sites_group = ma.fields.Boolean()
 
     @post_load
