@@ -5,6 +5,7 @@
     "sites_group_name",
     "sites_group_code",
     "demo_group_type",
+    "demo_group_label",
     "demo_group_flag",
     "demo_group_user",
     "demo_group_module",
@@ -33,6 +34,16 @@
         "type": "select",
         "attribut_label": "Type de groupe",
         "values": ["zone", "transect"]
+      },
+      "required": true
+    },
+    "demo_group_label": {
+      "store": {
+        "type": "string"
+      },
+      "widget": {
+        "type": "text",
+        "attribut_label": "Libellé du groupe (démo)"
       },
       "required": true
     },
