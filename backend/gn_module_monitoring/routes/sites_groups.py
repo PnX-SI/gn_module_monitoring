@@ -1,6 +1,6 @@
 from flask import jsonify, request, g
 
-from marshmallow import EXCLUDE, ValidationError
+from marshmallow import EXCLUDE
 from sqlalchemy import func, select
 from sqlalchemy.orm import aliased
 
@@ -13,14 +13,13 @@ from geonature.core.gn_permissions.decorators import check_cruved_scope
 
 from gn_module_monitoring import MODULE_CODE
 from gn_module_monitoring.constants import ObjectType
-from gn_module_monitoring.blueprint import blueprint, blueprint_api
+from gn_module_monitoring.blueprint import blueprint_api
 from gn_module_monitoring.monitoring.models import (
     TMonitoringSites,
     TMonitoringSitesGroups,
     TMonitoringModules,
 )
-from gn_module_monitoring.modules import get_entity_or_404, get_module
-from gn_module_monitoring.utils.errors.errorHandler import InvalidUsage
+from gn_module_monitoring.modules import get_entity_or_404
 from gn_module_monitoring.utils.routes import (
     filter_params,
     geojson_query,
@@ -193,15 +192,6 @@ def delete(scope, _id: int, module_code: str):
     db.session.delete(sites_group)
     db.session.commit()
     return {"success": "Item is successfully deleted"}, 200
-
-
-@blueprint.errorhandler(ValidationError)
-def handle_validation_error(error):
-    return InvalidUsage(
-        "Fields cannot be validated, message : {}".format(error.messages),
-        status_code=422,
-        payload=error.data,
-    ).to_dict()
 
 
 def create_or_update_site_group(post_data: dict, module_code: str = "generic", instance=None):

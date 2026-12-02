@@ -11,7 +11,6 @@ import click
 from flask import Blueprint, current_app, g, request
 from sqlalchemy.orm import joinedload
 from sqlalchemy import select
-from marshmallow import ValidationError
 
 from geonature.utils.env import DB
 from geonature.utils.config import config
