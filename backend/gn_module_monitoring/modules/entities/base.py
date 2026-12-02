@@ -1,28 +1,19 @@
 from collections import UserDict
-from copy import deepcopy
-import datetime
 import json
-import os
-import uuid
 from functools import cache
 from typing import ClassVar
-from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 import marshmallow as ma
-from sqlalchemy.orm import RelationshipProperty
 from cel_expr_python.cel import Type
-from google.protobuf.timestamp_pb2 import Timestamp
 from flask import current_app
 from marshmallow import ValidationError, validates_schema
 
 from geonature.utils.env import db
 
 from gn_module_monitoring import MODULE_CODE
-from gn_module_monitoring.config.utils import monitoring_module_config_path
 from gn_module_monitoring.tools.cel import _CEL_SKIP, value_to_cel
 from gn_module_monitoring.tools.stores import DummyStore
-from gn_module_monitoring.tools.stores.type import GeometryStore
 from gn_module_monitoring.tools.utils import schema_context
 
 ENTITY_MAP: dict[str, type] = {}
@@ -86,7 +77,9 @@ class ExtraDataMixin:
         # Un champ sans store (ex. medias, champs calculés) n'a pas de conversion : sa valeur est gardée
         converted = {
             name: (
-                self.field_stores[name].to_native_storage(value) if name in self.field_stores else value
+                self.field_stores[name].to_native_storage(value)
+                if name in self.field_stores
+                else value
             )
             for name, value in data.items()
             if name != "data" and name not in self.extra_field_names
@@ -223,7 +216,9 @@ class BaseEntity(UserDict):
         def convert_from_storage(self, data, **kwargs):
             # Une clé absente de la configuration (champ supprimé) est conservée telle quelle
             return {
-                name: extra_stores[name].from_json_storage(value) if name in extra_stores else value
+                name: (
+                    extra_stores[name].from_json_storage(value) if name in extra_stores else value
+                )
                 for name, value in data.items()
             }
 
@@ -270,7 +265,8 @@ class BaseEntity(UserDict):
         native_store_fields = {
             name: field["store"].get_field()
             for name, field in fields.items()
-            if field["store"].native_attr is not None and not isinstance(field["store"], DummyStore)
+            if field["store"].native_attr is not None
+            and not isinstance(field["store"], DummyStore)
         }
         attrs = {
             **native_store_fields,
@@ -302,26 +298,16 @@ class BaseEntity(UserDict):
             attrs,
         )
 
-    @property
-    def config_path(self):
-        return monitoring_module_config_path(self.module.module_code) / f"{self.name}.json"
-
-    def __init__(self, monitoring_module):
+    def __init__(self, monitoring_module, config, **kwargs):
         super().__init__()
         self.module = monitoring_module
         self._extended_schemas = {}
-        config_path = self.config_path
-        if config_path.is_file():
-            with config_path.open() as f:
-                config = json.load(f)
-        else:
-            config = {}
-
         self.config_schema = self.config_schema_class()
-        # Strict : clé inconnue rejetée. Souple : conservée (INCLUDE), voir LOTS.md section 8.
-        unknown = ma.RAISE if current_app.config[MODULE_CODE]["STRICT"] else ma.INCLUDE
+        kwargs.setdefault(
+            "unknown", ma.RAISE if current_app.config[MODULE_CODE]["STRICT"] else ma.INCLUDE
+        )
         with schema_context(entity=self):
-            self.data = self.config_schema.load(config, unknown=unknown)
+            self.data = self.config_schema.load(config, **kwargs)
 
     def extra_fields(self):
         """

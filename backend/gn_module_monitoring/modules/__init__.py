@@ -15,7 +15,10 @@ from gn_module_monitoring import EXTENSION_CODE, MODULE_CODE
 from gn_module_monitoring.tools.utils import schema_context
 from gn_module_monitoring.config.utils import monitoring_module_config_path
 from gn_module_monitoring.config.module import ModuleConfigSchema
-from gn_module_monitoring.config.nomenclature import load_module_nomenclatures
+from gn_module_monitoring.config.nomenclature import (
+    NomenclaturesDefinitionSchema,
+    load_module_nomenclatures,
+)
 from gn_module_monitoring.monitoring.models import TMonitoringModules
 from gn_module_monitoring.config.utils import (
     get_monitorings_path,
@@ -77,28 +80,53 @@ def get_tree_entities(tree: dict):
 
 class MonitoringModule(UserDict):
     @property
-    def config_path(self):
-        return monitoring_module_config_path(self.module_code) / "config.json"
-
-    @property
     def entities_list(self):
         return get_tree_entities(self["tree"])
 
+    @property
+    def config_dir(self):
+        return monitoring_module_config_path(self.module_code)
+
+    def get_config(self):
+        if self.module_code == "generic":
+            config = {
+                "tree": {
+                    "module": {
+                        "sites_group": {"site": {"visit": None}},
+                        "site": {"visit": None},
+                    },
+                }
+            }
+        else:
+            config_path = self.config_dir / "config.json"
+            config = json.loads(config_path.read_text())
+        return self.config_schema.load(config)
+
+    def get_entity_config(self, entity):
+        kwargs = {}
+        if self.module_code == "generic":
+            config = {}
+            kwargs["partial"] = True
+        else:
+            config_path = self.config_dir / f"{entity}.json"
+            if config_path.is_file():
+                config = json.loads(config_path.read_text())
+            else:
+                config = {}
+        return ENTITY_MAP[entity](self, config, **kwargs)
+
     def __init__(self, module_code):
         self.module_code = module_code
-        if module_code == "generic":
-            config = {}
-        else:
-            config = json.loads(self.config_path.read_text())
         self.config_schema = ModuleConfigSchema()
         with schema_context(module=self):
-            super().__init__(self.config_schema.load(config))
-            self.nomenclatures = load_module_nomenclatures(module_code)
+            super().__init__(self.config_schema.load(self.get_config()))
             if module_code == "generic":
+                self.nomenclatures = NomenclaturesDefinitionSchema().load({})
                 self.module = TMonitoringModules(module_code="generic", b_synthese=False)
                 self.module.types_site = db.session.scalars(sa.select(BibTypeSite)).unique().all()
                 self["configured"] = True  # overwise the frontend refuse to let use edit sites
             else:
+                self.nomenclatures = load_module_nomenclatures(module_code)
                 self.module = db.session.execute(
                     sa.select(TMonitoringModules).where(
                         TMonitoringModules.module_code == module_code
@@ -112,7 +140,7 @@ class MonitoringModule(UserDict):
             self.entities = {}
             for entity in self.entities_list:
                 try:
-                    self.entities[entity] = ENTITY_MAP[entity](self)
+                    self.entities[entity] = self.get_entity_config(entity)
                 except ValidationError as e:
                     raise ValidationError({"entities": {entity: e.messages_dict}})
 
@@ -146,8 +174,6 @@ class MonitoringModule(UserDict):
 
 
 def get_module(module_code):
-    if module_code == MODULE_CODE:
-        module_code = "generic"
     if module_code not in current_app.extensions[EXTENSION_CODE]["loaded_modules"]:
         current_app.extensions[EXTENSION_CODE]["loaded_modules"][module_code] = MonitoringModule(
             module_code
@@ -171,7 +197,8 @@ def get_entity_or_404(module_code, object_type):
     Entité `object_type` de la configuration du module (ou générique si `module_code` est vide).
     Renvoie une erreur 404 si l’entité ne fait pas partie de l’arbre du module.
     """
-    module_code = module_code or "generic"
+    if module_code is None or module_code == MODULE_CODE:
+        module_code = "generic"
     entities = get_module(module_code).entities
     if object_type not in entities:
         raise NotFound(f"L'entité '{object_type}' n'existe pas pour le module '{module_code}'.")
