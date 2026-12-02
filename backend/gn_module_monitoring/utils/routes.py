@@ -8,7 +8,7 @@ from werkzeug.datastructures import MultiDict
 
 from sqlalchemy import cast, func, text, select, and_, nulls_last, desc
 from sqlalchemy.dialects.postgresql import JSON
-from sqlalchemy.orm import load_only, Session
+from sqlalchemy.orm import RelationshipProperty, load_only, Session
 from sqlalchemy.sql.expression import Select
 
 from geonature.utils.env import DB
@@ -98,7 +98,16 @@ def sort(
     if sort_dir not in ["desc", "asc"]:
         return query
 
-    if getattr(model, sort, None):
+    sort_attr = getattr(model, sort, None)
+    if sort_attr is not None and isinstance(
+        getattr(sort_attr, "property", None), RelationshipProperty
+    ):
+        # Le tri porte sur une relation et non sur une colonne : un ORDER BY direct sur
+        # une relation génère un produit cartésien (SAWarning "cartesian product") et une
+        # requête très lente
+        #  le tri est ignoré, on conserve l'ordre par défaut.
+        return query
+    elif sort_attr is not None:
         order_by = getattr(model, sort)
         if sort_dir == "desc":
             order_by = desc(order_by)

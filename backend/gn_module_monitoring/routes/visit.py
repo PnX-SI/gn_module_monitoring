@@ -1,21 +1,26 @@
-from flask import request, current_app, g
-from gn_module_monitoring import MODULE_CODE
-from gn_module_monitoring.config.repositories import get_config
-from gn_module_monitoring.config.utils import get_specific_properties
+from flask import request, g
 from marshmallow import EXCLUDE
 from werkzeug.exceptions import Forbidden
-from gn_module_monitoring.command import permissions
-from sqlalchemy import select
-from sqlalchemy.orm import joinedload
 from werkzeug.datastructures import MultiDict
 
-from geonature.utils.env import db
+from sqlalchemy import select, func, nulls_last, desc
+from sqlalchemy.orm import joinedload
 
-from gn_module_monitoring.constants import ObjectType
-from gn_module_monitoring.blueprint import blueprint_api
+from geonature.utils.env import db
 from geonature.core.gn_permissions import decorators as permissions
 from geonature.core.gn_permissions.tools import get_scope
-from gn_module_monitoring.monitoring.models import TMonitoringVisits, TMonitoringModules
+
+from pypnusershub.db.models import User
+
+from gn_module_monitoring.config.repositories import get_config
+from gn_module_monitoring.config.utils import get_specific_properties
+from gn_module_monitoring.constants import ObjectType
+from gn_module_monitoring.blueprint import blueprint_api
+from gn_module_monitoring.monitoring.models import (
+    TMonitoringVisits,
+    TMonitoringModules,
+    cor_visit_observer,
+)
 from gn_module_monitoring.monitoring.schemas import (
     MonitoringVisitsSchemaCruved,
     MonitoringVisitsSchema,
@@ -90,13 +95,30 @@ def get_visits(module_code=None):
         if module_code
         else None
     )
-    query = sort(
-        model=TMonitoringVisits,
-        query=query,
-        sort=sort_label,
-        sort_dir=sort_dir,
-        specific_properties=specific_properties,
-    )
+    if sort_label == "observers":
+        # Le tri porte sur une relation et non sur une colonne :
+        # Tri par nom du premier observateur de chaque visite, via une sous-requête
+        # scalaire corrélée afin de ne pas multiplier les lignes (une ligne par visite).
+        # un ORDER BY direct sur une relation génère un produit cartésien (SAWarning "cartesian product")
+        # et une requête très lente (ex : tri des visites par "observers").
+        observers_name = (
+            select(func.min(User.nom_complet))
+            .select_from(cor_visit_observer)
+            .join(User, User.id_role == cor_visit_observer.c.id_role)
+            .where(cor_visit_observer.c.id_base_visit == TMonitoringVisits.id_base_visit)
+            .scalar_subquery()
+        )
+        if sort_dir == "desc":
+            observers_name = desc(observers_name)
+        query = query.order_by(nulls_last(observers_name))
+    else:
+        query = sort(
+            model=TMonitoringVisits,
+            query=query,
+            sort=sort_label,
+            sort_dir=sort_dir,
+            specific_properties=specific_properties,
+        )
     if module_code:
         query = query.where(
             TMonitoringVisits.module.has(TMonitoringModules.module_code == module_code)
