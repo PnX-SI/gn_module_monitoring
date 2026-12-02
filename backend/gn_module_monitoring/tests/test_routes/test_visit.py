@@ -87,6 +87,61 @@ class TestVisits:
         assert expected_visits.issubset(current_visits)
 
     @pytest.mark.parametrize("dir", ["asc", "desc"])
+    def test_get_visits_ordering_by_observers(
+        self, sites, datasets, module_test_visit, users, dir
+    ):
+        set_logged_user_cookie(self.client, users["admin_user"])
+        site = list(sites.values())[0]
+        visits = []
+        visit_date_min = datetime.strptime("2025-01-01", "%Y-%m-%d").date()
+        with db.session.begin_nested():
+            for observer in (users["admin_user"], users["user"]):
+                visit = TMonitoringVisits(
+                    id_base_site=site.id_base_site,
+                    id_module=module_test_visit.id_module,
+                    id_dataset=datasets["orphan_dataset"].id_dataset,
+                    visit_date_min=visit_date_min,
+                    observers=[observer],
+                )
+                db.session.add(visit)
+                visits.append(visit)
+            visit_without_observers = TMonitoringVisits(
+                id_base_site=site.id_base_site,
+                id_module=module_test_visit.id_module,
+                id_dataset=datasets["orphan_dataset"].id_dataset,
+                visit_date_min=visit_date_min,
+            )
+            db.session.add(visit_without_observers)
+            visits.append(visit_without_observers)
+
+        observer_by_id = {
+            visit.id_base_visit: (visit.observers[0].nom_complet if visit.observers else None)
+            for visit in visits
+        }
+        r = self.client.get(
+            url_for(
+                "monitorings.api.get_visits",
+                module_code="test",
+                id_base_site=site.id_base_site,
+                sort="observers",
+                sort_dir=dir,
+                limit=20,
+            )
+        )
+        ordered = [
+            observer_by_id[visit["id_base_visit"]]
+            for visit in r.json["items"]
+            if visit["id_base_visit"] in observer_by_id
+        ]
+        assert len(ordered) == 3
+        expected = (
+            [users["admin_user"].nom_complet, users["user"].nom_complet, None]
+            if dir == "asc"
+            else [users["user"].nom_complet, users["admin_user"].nom_complet, None]
+        )
+        assert ordered == expected
+
+    @pytest.mark.parametrize("dir", ["asc", "desc"])
     def test_get_visits_ordering_by_specific_property_empty_values_last(
         self, sites, datasets, module_test_visit, users, dir
     ):
