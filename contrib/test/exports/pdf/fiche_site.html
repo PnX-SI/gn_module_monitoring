@@ -1,1 +1,44 @@
-<p>{{ 'Monitoring.Export' | translate }}</p>
+<!doctype html>
+
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Détail du Site</title>
+    <style>
+      table,
+      th,
+      td {
+        border: 1px solid black;
+        border-collapse: collapse;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>Suivi {{data.module_code}}</h1>
+      <h2>{{data.monitoring_object.properties.base_site_name}}</h2>
+    </div>
+
+    <div class="content">
+      <div class="map">
+        <img src="{{data.map_image}}" style="width: 500px" />
+      </div>
+    </div>
+    <div>
+      <table>
+        {% for key, value in data.monitoring_object.properties.items() %} {% if
+        key not in ('pk', 'geom', 'parents', 'medias', 'additional_data_keys')
+        and not value == None %}
+        <tr>
+          <td>{{key}}</td>
+          <td>
+            {% if key in data.extra_data.resolved_properties.keys() %}
+            {{data.extra_data.resolved_properties[key]}} {% else %} {{value}} {%
+            endif %}
+          </td>
+        </tr>
+        {% endif %} {% endfor %}
+      </table>
+    </div>
+  </body>
+</html>
