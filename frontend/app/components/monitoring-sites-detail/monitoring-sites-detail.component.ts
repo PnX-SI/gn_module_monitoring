@@ -264,6 +264,5 @@ export class MonitoringSitesDetailComponent extends MonitoringGeomComponent impl
   ngOnDestroy() {
     super.ngOnDestroy();
     this.geojsonService.removeFeatureGroup(this.geojsonService.sitesFeatureGroup);
-    this._formService.changeCurrentEditMode(false);
   }
 }
