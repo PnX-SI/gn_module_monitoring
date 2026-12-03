@@ -228,32 +228,6 @@ def sort_according_to_column_type_for_site(query, sort_label, sort_dir, specific
     return query
 
 
-def get_object_list_monitorings():
-    """
-    récupère objets permissions liés au module MONITORINGS
-
-    :return:
-    """
-    try:
-        object_list_monitorings = DB.session.execute(
-            select(
-                PermObject.code_object,
-            )
-            .join(PermissionAvailable, PermissionAvailable.id_object == PermObject.id_object)
-            .join(
-                TModules,
-                and_(
-                    TModules.id_module == PermissionAvailable.id_module,
-                    TModules.module_code == "MONITORINGS",
-                ),
-            )
-            .group_by(PermObject.code_object)
-        ).all()
-        return object_list_monitorings
-    except Exception as e:
-        raise GeoNatureError("MONITORINGS - get_object_list_monitorings : {}".format(str(e)))
-
-
 def get_objet_with_permission_boolean(
     objects, depth: int = 0, module_code=None, object_code=None, id_role=None
 ):
