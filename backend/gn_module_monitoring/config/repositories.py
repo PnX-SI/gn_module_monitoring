@@ -151,11 +151,13 @@ def get_config_old(module_code=None, force=False):
         alors la configuration est récupéré depuis current_app.config
     sinon la config est recupérée depuis les fichiers du dossier de configuration et stockée dans current_app.config
     """
-    if module_code == "MONITORINGS":
+    if module_code is None or module_code == "MONITORINGS":
         module_code = "generic"
-    module_code = module_code if module_code else "generic"
 
-    module_confg_dir_path = monitoring_module_config_path(module_code)
+    if module_code == "generic":
+        module_confg_dir_path = "config/generic"
+    else:
+        module_confg_dir_path = monitoring_module_config_path(module_code)
     # test si le repertoire existe
 
     if module_code != "generic" and not os.path.exists(module_confg_dir_path):
