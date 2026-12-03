@@ -45,7 +45,7 @@ from gn_module_monitoring.utils.routes import (
     sort_according_to_column_type_for_site,
 )
 
-from gn_module_monitoring.monitoring.utils import TranslationServiceMonitoring
+from gn_module_monitoring.monitoring.utils import MessageServiceMonitoring
 
 
 @blueprint.route("/sites/types", methods=["GET"])
@@ -314,7 +314,7 @@ def delete_site(scope, _id, module_code=None):
 
     canDo = site.get_entity_cruved().canDo('D')
     if (canDo.status == False) :
-        raise Forbidden(TranslationServiceMonitoring().translate(canDo.reason.value))
+        raise Forbidden(MessageServiceMonitoring().getMessage(canDo.reason.value, "site", "visite"))
     
     db.session.delete(site)
     db.session.commit()
@@ -340,6 +340,6 @@ def create_or_update_site(post_data: dict, action: str, module_code: str = "gene
     ret = MonitoringSitesSchema(unknown=EXCLUDE).dump(site)
     if (ret["entity_cruved"]["object"][action]["status"] == False) :
         db.session.rollback()
-        raise Forbidden(TranslationServiceMonitoring().translate(ret["entity_cruved"]["object"][action]["reason"]))
+        raise Forbidden(MessageServiceMonitoring().getMessage(ret["entity_cruved"]["object"][action]["reason"], "site", "visite"))
 
     return ret

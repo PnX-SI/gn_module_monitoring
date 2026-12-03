@@ -333,28 +333,18 @@ export class MonitoringDatatableGComponent implements OnInit {
   }
 
   canDoAction(action: 'D' | 'U' | 'C'): boolean {
-    return this.obj.entity_cruved.object[action];
+    // obj peut être undefined, notamment quand on affiche la page 
+    // depuis le gestionnaire de sites. Dans ce cas, on retourne true
+    if (this.obj)    
+    {
+      return this.obj.entity_cruved.object[action];
+    }
+    return true;
   }
 
   canDoChildrenAction(action: 'D' | 'U' | 'C', row: any): boolean {
     return row.entity_cruved.object[action];
   }
-
-  // tooltipAction(action: 'D' | 'U' | 'C', row: any, default_message: string): string {
-  //   if (this.canDoAction(action, row)) {
-  //     return default_message;
-  //   }
-  //   const af_closed = row.af_opened === false;
-  //   return this.actionService.getActionTooltip(
-  //     row.cruved,
-  //     !af_closed,
-  //     action,
-  //     'Monitoring',
-  //     undefined,
-  //     undefined,
-  //     this._translate
-  //   );
-  // }
 
   editSelectedItem(row) {
     row['id'] = row.pk;

@@ -2,8 +2,6 @@ import json, os
 
 from jinja2.utils import markupsafe
 
-from gn_module_monitoring.monitoring.translation import TranslationService
-
 
 def json_formatter(view, context, model, name):
     """Prettify JSON data in flask admin lists"""
@@ -12,14 +10,27 @@ def json_formatter(view, context, model, name):
     return markupsafe.Markup("<pre style='max-height: 500px;'>{}</pre>".format(json_value))
 
 
-class TranslationServiceMonitoring(TranslationService) :
+class MessageServiceMonitoring :
 
     instance = None
+    messages = {
+            "Monitoring.FunctionalPermission.ClosedAcquisitionFrame" :      "Cadre d'acquisition fermé",
+            "Monitoring.FunctionalPermission.InactiveSite" :                "Site inactif",
+            "Monitoring.FunctionalPermission.HasChildren" :                 "#entity_type# possède des #children_entity_type#",
+            "Monitoring.FunctionalPermission.CannotBeModified" :            "#entity_type# ne peut pas subir de modifications",
+            "Monitoring.FunctionalPermission.DefaultValue" :                "Raison inconnue"
+    }
 
     def __new__(cls) :
         if (cls.instance == None) :
             cls.instance = super().__new__(cls)
         return cls.instance
 
-    def __init__(self) :
-        TranslationService.__init__(self,  os.path.join(os.path.dirname(__file__), "..", "..", "..", "frontend/assets/i18n"))
+    def getMessage(self, key, entity_type, children_entity_type = None) :
+        if (key in MessageServiceMonitoring.messages) :
+            value = MessageServiceMonitoring.messages[key]
+            value.replace("#entity_type#", entity_type)
+            if (children_entity_type != None) :
+                value.replace("#children_entity_type#", children_entity_type)
+            return value
+        return "Message inconnu"

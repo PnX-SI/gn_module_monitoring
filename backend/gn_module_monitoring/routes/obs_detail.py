@@ -34,7 +34,7 @@ from gn_module_monitoring.utils.routes import (
     sort,
 )
 
-from gn_module_monitoring.monitoring.utils import TranslationServiceMonitoring
+from gn_module_monitoring.monitoring.utils import MessageServiceMonitoring
 
 
 OBJECT_CODE = "MONITORINGS_VISITES"
@@ -52,7 +52,7 @@ def delete_obs_detail(scope, _id: int, module_code: str):
 
     canDo = obs_detail.get_entity_cruved().canDo('D')
     if (canDo.status == False) :
-        raise Forbidden(TranslationServiceMonitoring().translate(canDo.reason.value))
+        raise Forbidden(MessageServiceMonitoring().getMessage(canDo.reason.value, 'Observation détail', None))
     
     db.session.delete(obs_detail)
     db.session.commit()
@@ -175,7 +175,7 @@ def create_or_update_obs_detail(post_data: dict, action: str, module_code: str =
     ret = schema().dump(obs_detail)
     if (ret["entity_cruved"]["object"][action]["status"] == False) :
         db.session.rollback()
-        raise Forbidden(ret["entity_cruved"]["object"][action]["reason"])
+        raise Forbidden(MessageServiceMonitoring().getMessage(ret["entity_cruved"]["object"][action]["reason"], "Observation détail", None))
         
 
     return ret

@@ -153,7 +153,7 @@
                         placeholder="{{ dataTableConfig[i].childType }}"
                         label="{{ 'Monitoring.Sites.addVisit' | translate }}"
                         [iconOrButton]="icon"
-                        [canCreateChild]="dataTableConfig[i].canCreateChild && canDoAction('C').status"
+                        [canCreateChild]="dataTableConfig[i].canCreateChild && canDoChildrenAction('C', row).status"
                         [item]="row"
                         (onDeployed)="addChildrenVisit(row)"
                         (onSaved)="saveOptionChild(row, $event)"
