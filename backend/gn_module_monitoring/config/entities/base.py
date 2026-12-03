@@ -122,6 +122,15 @@ class ExportPdfSchema(ma.Schema):
     template = ma.fields.Str(required=True)
 
 
+class SortSchema(ma.Schema):
+    class Meta:
+        unknown = ma.RAISE
+
+    prop = ma.fields.Str(required=True)
+    # Ordre de tri par défaut : ascendant
+    dir = ma.fields.Str(load_default="asc", validate=ma.validate.OneOf(["asc", "desc"]))
+
+
 class BaseEntityConfigSchema(ma.Schema):
     class Meta:
         unknown = ma.RAISE
@@ -154,7 +163,7 @@ class BaseEntityConfigSchema(ma.Schema):
     # Lu par monitoring-geom-component.ts (templateData.exportPDF) pour afficher le bouton
     # d’export PDF dans monitoring-properties-g.component.html.
     export_pdf = ma.fields.List(ma.fields.Nested(ExportPdfSchema))
-    sorts = ma.fields.Raw()
+    sorts = ma.fields.List(ma.fields.Nested(SortSchema))
     uuid_field_name = ma.fields.Str()
     # Condition CEL sur l’objet entier, évaluée par le schéma (voir CELMixin)
     validate_cel = CELValidationsField()
