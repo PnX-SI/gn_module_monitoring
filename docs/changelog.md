@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## 1.4.0 (unreleased)
+## 1.4.0 (2026-12-03)
 
 Nécessite GeoNature 2.18.0 (ou plus).
 
