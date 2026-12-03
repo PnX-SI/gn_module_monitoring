@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## 1.4.0 (unreleased)
+## 1.4.0 (2026-12-03)
 
 Nécessite GeoNature 2.18.0 (ou plus).
 
@@ -29,6 +29,7 @@ Cette version est l'aboutissement d'une importante refonte technique du module a
 - Ajout d'un bouton pour arrêter le mode de saisie enchaînée (#802 par @jacquesfize)
 - Valeur par défaut des champs de nomenclature (#806 par @amandine-sahl)
 - Documentation : complément et mise en ligne avec docsify (#754, #799, #806 par @jacquesfize, @amandine-sahl)
+- Le libellé des champs additionnels de type nomenclature est désormais stocké en plus de leur identifiant (clé suffixée par \_label). Les données historiques sont migrées (#672 @amandine-sahl, @jacquesfize)
 - [Import] Amélioration de l'import des nomenclatures et des types de site (#813 par @jacquesfize) :
   - import des types de site depuis la colonne du fichier source
   - les champs propres à un type de site ne sont obligatoires que pour les sites de ce type
@@ -39,16 +40,18 @@ Cette version est l'aboutissement d'une importante refonte technique du module a
 - Possibilité de définir des filtres par défaut (#551, #695 par @amandine-sahl)
 - Correction du tri sur les champs spécifiques de type nomenclature multiple (#794 par @amandine-sahl)
 - Correction du tri sur les listes pour les dates (#548 par @amandine-sahl)
+- Correction du tri et filtre sur les observateurs des visites (#813, #817 par @amandine-sahl)
 - Correction de la résolution et de la requête des jeux de données (#753 par @Pierre-Narcisi, @jacquesfize, @amandine-sahl)
 - Correction de la prise en compte du paramètre `keep` pour l’enchaînement des saisies (#673 par @amandine-sahl)
 - Commande d'installation : gestion d'un code de module vide et d'un module déjà installé (#661 par @amandine-sahl)
 - Prise en compte du paramètre `multiple` pour les types de widget `area` et `municipalities` (#607, https://github.com/PnX-SI/GeoNature/pull/4476 par @Pierre-Narcisi)
-- Import : transformation de la propriété `hidden` en booléen (#693 par @bouttier)
 - Installation : prise en compte du SRID local pour les groupes de sites (#589, #630 par @amandine-sahl)
-- [Import] Corrections de l'import (#813 par @jacquesfize) :
+- Corrections de l'import (#813 par @jacquesfize) :
+
   - import de visites / observations dans des sites / visites existants
   - détection des champs obligatoires (colonnes NOT NULL, champs conditionnés par une instruction JS, nomenclatures mises en correspondance)
   - vérification des champs `taxonomy` avec leur propre liste de taxons
+  - transformation de la propriété `hidden` en booléen (#693 par @bouttier)
 
 **💻 Développement**
 
