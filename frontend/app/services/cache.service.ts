@@ -33,7 +33,6 @@ export class CacheService {
    * @param urlRelative url relative de la route
    * @param data post data (optionnel)
    * @param isGN2Route indique si la route est une route du module monitoring ou de geonature
-   * @param isGN2Route indique si la route est une route du module monitoring ou de geonature
    */
   request<Return = Observable<any>>(
     requestType: string,
