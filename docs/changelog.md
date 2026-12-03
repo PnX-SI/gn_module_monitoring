@@ -45,12 +45,13 @@ Cette version est l'aboutissement d'une importante refonte technique du module a
 - Correction de la prise en compte du paramètre `keep` pour l’enchaînement des saisies (#673 par @amandine-sahl)
 - Commande d'installation : gestion d'un code de module vide et d'un module déjà installé (#661 par @amandine-sahl)
 - Prise en compte du paramètre `multiple` pour les types de widget `area` et `municipalities` (#607, https://github.com/PnX-SI/GeoNature/pull/4476 par @Pierre-Narcisi)
-- Import : transformation de la propriété `hidden` en booléen (#693 par @bouttier)
 - Installation : prise en compte du SRID local pour les groupes de sites (#589, #630 par @amandine-sahl)
-- [Import] Corrections de l'import (#813 par @jacquesfize) :
+- Corrections de l'import (#813 par @jacquesfize) :
+
   - import de visites / observations dans des sites / visites existants
   - détection des champs obligatoires (colonnes NOT NULL, champs conditionnés par une instruction JS, nomenclatures mises en correspondance)
   - vérification des champs `taxonomy` avec leur propre liste de taxons
+  - transformation de la propriété `hidden` en booléen (#693 par @bouttier)
 
 **💻 Développement**
 
