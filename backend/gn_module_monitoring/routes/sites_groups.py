@@ -37,7 +37,7 @@ from gn_module_monitoring.utils.routes import (
     process_json_data_for_db_upsert,
 )
 
-from gn_module_monitoring.monitoring.utils import TranslationServiceMonitoring
+from gn_module_monitoring.monitoring.utils import MessageServiceMonitoring
 
 
 @blueprint_api.route("/sites_groups", methods=["GET"])
@@ -204,7 +204,7 @@ def delete(scope, _id: int, module_code: str):
 
     canDelete = sites_group.get_entity_cruved().entity.canDo('D')
     if (not canDelete.status) :
-        raise Forbidden(TranslationServiceMonitoring().translate(canDelete.reason.value))
+        raise Forbidden(MessageServiceMonitoring().getMessage(canDelete.reason.value, "Groupe de sites", "Site"))
 
     db.session.delete(sites_group)
     db.session.commit()
@@ -239,6 +239,6 @@ def create_or_update_site_group(post_data: dict, action: str, module_code: str =
     ret = schema(exclude=("module",)).dump(sites_group)
     if (ret["entity_cruved"]["object"][action]["status"] == False) :
         db.session.rollback()
-        raise Forbidden(TranslationServiceMonitoring().translate(ret["entity_cruved"]["object"][action]["reason"]))
+        raise Forbidden(MessageServiceMonitoring().getMessage(ret["entity_cruved"]["object"][action]["reason"], "Groupe de sites", "Site"))
 
     return MonitoringSitesGroupsSchema().dump(sites_group)

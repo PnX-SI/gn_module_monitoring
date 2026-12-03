@@ -519,7 +519,15 @@ class TMonitoringSites(TBaseSites, PermissionModel, SitesQuery):
     def get_entity_cruved(self) :
         entityCruved = EntityCruvedRoot()
         isSiteActive = self.active
-        if (entityCruved.checkAcquisitionFrameOpenAndSiteActive(True, isSiteActive) == True) : ## au niveau site, le cadre d'acquisition n'est pas défini, on le considère donc comme s'il était ouvert
+        ### quand un site est inactif, il doit quand même rester éditable 
+        ### car sinon on ne pourra jamais le rendre à nouveau actif
+        ### cela n'influe donc pas sur ses permissions lui-même. 
+        ### Par contre, on peut considérer que les enfants sont affectés
+        if (isSiteActive == False) :  
+            for action in ['C', 'U', 'V', 'D'] :
+                entityCruved.setChildrenCanDo(action, False, EntityCruvedReason.InactiveSite)
+
+        else :
             hasChildren = self.nb_visits > 0
             entityCruved.checkHasChildren(hasChildren)
         return entityCruved

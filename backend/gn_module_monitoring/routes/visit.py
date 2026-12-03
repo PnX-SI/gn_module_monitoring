@@ -25,7 +25,7 @@ from geonature.core.gn_meta.models import (
     TDatasets
 )
 
-from gn_module_monitoring.monitoring.utils import TranslationServiceMonitoring
+from gn_module_monitoring.monitoring.utils import MessageServiceMonitoring
 
 
 from gn_module_monitoring.utils.routes import (
@@ -49,7 +49,7 @@ def delete_visit(scope, _id, module_code):
 
     canDelete = visit.get_entity_cruved().entity.canDo('D')
     if (not canDelete.status) :
-        raise Forbidden(TranslationServiceMonitoring().translate(canDelete.reason.value))
+        raise Forbidden(MessageServiceMonitoring().getMessage(canDelete.reason.value, "Visite", "Observation"))
  
     
     db.session.delete(visit)
@@ -164,10 +164,6 @@ def create_or_update_visit(post_data: dict, action: str, module_code: str = "gen
     ret = schema(exclude=("module",)).dump(visit)
     if (ret["entity_cruved"]["object"][action]["status"] == False) :
         db.session.rollback()
-        raise Forbidden(TranslationServiceMonitoring().translate(ret["entity_cruved"]["object"][action]["reason"]))
-    
-    
-
-    
+        raise Forbidden(MessageServiceMonitoring().getMessage(ret["entity_cruved"]["object"][action]["reason"], "Visite", "Observation"))
 
     return ret

@@ -42,7 +42,7 @@ from geonature.core.gn_permissions import decorators as permissions
 
 from flask import request, g
 
-from gn_module_monitoring.monitoring.utils import TranslationServiceMonitoring
+from gn_module_monitoring.monitoring.utils import MessageServiceMonitoring
 
 
 @blueprint_api.route("/<string:module_code>/observations", methods=["GET"])
@@ -135,7 +135,7 @@ def delete_observation(scope, _id, module_code):
     
     canDo = observation.get_entity_cruved().canDo('D')
     if (canDo.status == False) :
-        raise Forbidden(TranslationServiceMonitoring().translate(canDo.reason.value))
+        raise Forbidden(MessageServiceMonitoring().getMessage(canDo.reason.value, "Observation", "Observation détail"))
     
     db.session.delete(observation)
     db.session.commit()
@@ -195,11 +195,8 @@ def create_or_update_observation(post_data: dict,  action: str, module_code: str
     ret = schema().dump(observation)    
     if (ret["entity_cruved"]["object"][action]["status"] == False) :
         db.session.rollback()
-        raise Forbidden(ret["entity_cruved"]["object"][action]["reason"])
+        raise Forbidden(MessageServiceMonitoring().getMessage(ret["entity_cruved"]["object"][action]["reason"], "Observation", "Observation détail"))
     
-
-    
-
     schema = add_specific_attributes(
         MonitoringObservationsSchema, ObjectType.OBSERVATION, module_code
     )
