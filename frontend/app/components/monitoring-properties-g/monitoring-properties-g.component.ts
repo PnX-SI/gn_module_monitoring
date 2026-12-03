@@ -72,10 +72,10 @@ export class MonitoringPropertiesGComponent implements OnInit {
       this.editPermissionTooltip = "toolTipNotAllowed";
       return false;
     }
-    const permission2 = this.obj?.functional_cruved.object["U"].status;
+    const permission2 = this.obj?.entity_cruved.object["U"].status;
     if (permission2  == false)
     {
-      this.editPermissionTooltip = this.obj?.functional_cruved.object["U"].reason;
+      this.editPermissionTooltip = this.obj?.entity_cruved.object["U"].reason;
     }
 
     return permission2;

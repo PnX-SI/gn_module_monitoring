@@ -47,10 +47,10 @@ def delete_visit(scope, _id, module_code):
     if not visit.has_instance_permission(scope=scope):
         raise Forbidden(f"User {g.current_user} cannot delete visit {visit.id_base_visit}")
 
-    schema = add_specific_attributes(MonitoringVisitsSchemaCruved, ObjectType.VISIT, module_code)
-    data = schema(exclude=("module",)).dump(visit)
-    if (data["functional_cruved"]["object"]['D']["status"] == False) :
-        raise Forbidden(TranslationServiceMonitoring().translate(data["functional_cruved"]["object"]['D']["reason"]))
+    canDelete = visit.get_entity_cruved().entity.canDo('D')
+    if (not canDelete.status) :
+        raise Forbidden(TranslationServiceMonitoring().translate(canDelete.reason.value))
+ 
     
     db.session.delete(visit)
     db.session.commit()
@@ -162,9 +162,9 @@ def create_or_update_visit(post_data: dict, action: str, module_code: str = "gen
     db.session.commit()
     schema = add_specific_attributes(MonitoringVisitsSchema, ObjectType.VISIT, module_code)
     ret = schema(exclude=("module",)).dump(visit)
-    if (ret["functional_cruved"]["object"][action]["status"] == False) :
+    if (ret["entity_cruved"]["object"][action]["status"] == False) :
         db.session.rollback()
-        raise Forbidden(TranslationServiceMonitoring().translate(ret["functional_cruved"]["object"][action]["reason"]))
+        raise Forbidden(TranslationServiceMonitoring().translate(ret["entity_cruved"]["object"][action]["reason"]))
     
     
 

@@ -199,12 +199,12 @@ export class MonitoringFormGComponent implements OnInit, AfterViewInit {
       this.canUpdate = objectCruved ? !!objectCruved['U'] : objectPermission['U'] > 0;
       if (this.canUpdate == true)
       {
-        this.canUpdate = this.object.functional_cruved["object"]["U"].status;
-        this.canUpdateTooltip = this.object.functional_cruved["object"]["U"].reason;
+        this.canUpdate = this.object.entity_cruved["object"]["U"].status;
+        this.canUpdateTooltip = this.object.entity_cruved["object"]["U"].reason;
       }
 
-      this.canDelete = this.object.functional_cruved["object"]["D"].status;
-      this.canDeleteTooltip = this.object.functional_cruved["object"]["D"].reason;
+      this.canDelete = this.object.entity_cruved["object"]["D"].status;
+      this.canDeleteTooltip = this.object.entity_cruved["object"]["D"].reason;
     }
 
   }

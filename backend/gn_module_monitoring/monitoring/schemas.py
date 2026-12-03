@@ -31,9 +31,8 @@ from gn_module_monitoring.monitoring.models import (
 )
 
 from gn_module_monitoring.monitoring.base import (
-    FunctionalCruved,
-    FunctionalCruvedGetter,
-    FunctionalCruvedReason
+    EntityCruvedRoot,
+    EntityCruvedReason
 )
 
 
@@ -192,17 +191,18 @@ class MonitoringModuleSchema(MA.SQLAlchemyAutoSchema):
     types_site = MA.Pluck(MonitoringBibTypeSiteSchema, "id_nomenclature_type_site", many=True)
     datasets = RelatedList(Related(["id_dataset"]))
     medias = MA.Nested(MediaSchema, many=True)
-    functional_cruved = fields.Method("get_functional_permission", dump_only = True)
+    entity_cruved = fields.Method("get_entity_cruved", dump_only = True)
     pk = fields.Method("set_pk", dump_only=True)
 
     def set_pk(self, obj):
         return "id_module"
 
-    def get_functional_permission(self, obj) :
-        functional_cruved = FunctionalCruvedGetter()
-        for action in  ['C', 'R', 'V', 'E', 'D'] :
-            functional_cruved.setCanDo(action, False, FunctionalCruvedReason.CannotBeModified)
-        return functional_cruved.serialize()
+    def get_entity_cruved(self, obj) :
+        return obj.get_entity_cruved().serialize()
+        # entity_cruved = EntityCruvedRoot()
+        # for action in  ['C', 'R', 'V', 'E', 'D'] :
+        #     entity_cruved.setCanDo(action, False, EntityCruvedReason.CannotBeModified)
+        # return entity_cruved.serialize()
 
 
 # PATCH : To move in utils_flask_sqla_geo
@@ -252,7 +252,7 @@ class MonitoringSitesGroupsSchema(MA.SQLAlchemyAutoSchema):
     geom = GeojsonSerializationField(required=False, allow_none=True)
 
     uuid_sites_group = fields.UUID(allow_none=True, load_default=None)  # ou omit=True
-    functional_cruved = fields.Method("get_functional_permission", dump_only = True)
+    entity_cruved = fields.Method("get_entity_cruved", dump_only = True)
 
     def set_pk(self, obj):
         return "id_sites_group"
@@ -265,12 +265,13 @@ class MonitoringSitesGroupsSchema(MA.SQLAlchemyAutoSchema):
         if obj.geom_geojson is not None:
             return True
 
-    def get_functional_permission(self, obj) :
-        functional_cruved = FunctionalCruvedGetter()
-        hasChildren = len(obj.sites) > 0
-        if (hasChildren) :
-            functional_cruved.setCanDo('D', False, FunctionalCruvedReason.HasChildren)
-        return functional_cruved.serialize()
+    def get_entity_cruved(self, obj) :
+        return obj.get_entity_cruved().serialize()
+        # entity_cruved = EntityCruvedRoot()
+        # hasChildren = len(obj.sites) > 0
+        # if (hasChildren) :
+        #     entity_cruved.setCanDo('D', False, EntityCruvedReason.HasChildren)
+        # return entity_cruved.serialize()
 
     @pre_load
     def normalize(self, data, **kwargs):
@@ -316,7 +317,7 @@ class MonitoringSitesSchema(MA.SQLAlchemyAutoSchema):
     geom = GeojsonSerializationField()
 
     parents = fields.Method("get_parents", dump_only=True)
-    functional_cruved = fields.Method("get_functional_permission", dump_only = True)
+    entity_cruved = fields.Method("get_entity_cruved", dump_only = True)
 
     def get_parents(self, obj):
         hierarchy_list = ["sites_group"]
@@ -326,18 +327,19 @@ class MonitoringSitesSchema(MA.SQLAlchemyAutoSchema):
     def set_pk(self, obj):
         return "id_base_site"
 
-    def get_functional_permission(self, obj) :
-        functional_cruved = FunctionalCruvedGetter()
-        isSiteActive = obj.active == True
-        hasChildren = obj.nb_visits > 0
-        if (isSiteActive == False) :
-            for action in ['C', 'U', 'V', 'D'] :
-                functional_cruved.setCanDo(action, False, FunctionalCruvedReason.InactiveSite)
-                functional_cruved.setChildrenCanDo(action, False, FunctionalCruvedReason.InactiveSite)
-        else :
-            if (hasChildren) :
-                functional_cruved.setCanDo('D', False, FunctionalCruvedReason.HasChildren)
-        return functional_cruved.serialize()
+    def get_entity_cruved(self, obj) :
+        return obj.get_entity_cruved().serialize()
+        # entity_cruved = EntityCruvedRoot()
+        # isSiteActive = obj.active == True
+        # hasChildren = obj.nb_visits > 0
+        # if (isSiteActive == False) :
+        #     for action in ['C', 'U', 'V', 'D'] :
+        #         entity_cruved.setCanDo(action, False, EntityCruvedReason.InactiveSite)
+        #         entity_cruved.setChildrenCanDo(action, False, EntityCruvedReason.InactiveSite)
+        # else :
+        #     if (hasChildren) :
+        #         entity_cruved.setCanDo('D', False, EntityCruvedReason.HasChildren)
+        # return entity_cruved.serialize()
 
 
     @pre_load
@@ -367,9 +369,7 @@ class MonitoringVisitsSchema(MA.SQLAlchemyAutoSchema):
     observers = MA.Pluck(ObserverSchema, "id_role", many=True)
 
     parents = fields.Method("get_parents", dump_only=True)
-    af_opened = fields.Method("is_af_opened", dump_only=True)
-    site_active = fields.Method("is_site_active", dump_only=True)
-    functional_cruved = fields.Method("get_functional_permission", dump_only = False)
+    entity_cruved = fields.Method("get_entity_cruved", dump_only = True)
 
 
     def get_parents(self, obj):
@@ -381,41 +381,42 @@ class MonitoringVisitsSchema(MA.SQLAlchemyAutoSchema):
     def set_pk(self, obj):
         return "id_base_visit"
 
-    def is_af_opened(self, obj):
-        if obj.dataset and obj.dataset.acquisition_framework:
-            return getattr(obj.dataset.acquisition_framework, "opened", True)
-        return True
+    # def is_af_opened(self, obj):
+    #     if obj.dataset and obj.dataset.acquisition_framework:
+    #         return getattr(obj.dataset.acquisition_framework, "opened", True)
+    #     return True
 
-    def is_site_active(self, obj):
-        parents = self.get_parents(obj)
-        if ("site" in parents) :
-            site = parents["site"]
+    # def is_site_active(self, obj):
+    #     parents = self.get_parents(obj)
+    #     if ("site" in parents) :
+    #         site = parents["site"]
         
-            if ("active" in site) :
-                return site["active"]
+    #         if ("active" in site) :
+    #             return site["active"]
             
-        return True
+    #     return True
 
-    def get_functional_permission(self, obj) :
-        functional_cruved = FunctionalCruvedGetter()
-        isAfOpen = self.is_af_opened(obj) == True 
-        isSiteActive = self.is_site_active(obj) == True
-        hasChildren = len(obj.observations) > 0
-        if (not (isAfOpen and isSiteActive)) :
-            if (isAfOpen == False) :
-                reason = FunctionalCruvedReason.ClosedAcquisitionFrame
-            elif (isSiteActive == False):
-                reason = FunctionalCruvedReason.InactiveSite
-            else :
-                reason = FunctionalCruvedReason.DefaultValue
-            for action in ['C', 'U', 'V', 'D'] :
-                functional_cruved.setCanDo(action, False, reason)
-                functional_cruved.setChildrenCanDo(action, False, reason)
-        else :
-            if (hasChildren) :
-                functional_cruved.setCanDo('D', False, FunctionalCruvedReason.HasChildren)
+    def get_entity_cruved(self, obj) :
+        return obj.get_entity_cruved().serialize()
+        # entity_cruved = EntityCruvedRoot()
+        # isAfOpen = self.is_af_opened(obj) == True 
+        # isSiteActive = self.is_site_active(obj) == True
+        # hasChildren = len(obj.observations) > 0
+        # if (not (isAfOpen and isSiteActive)) :
+        #     if (isAfOpen == False) :
+        #         reason = EntityCruvedReason.ClosedAcquisitionFrame
+        #     elif (isSiteActive == False):
+        #         reason = EntityCruvedReason.InactiveSite
+        #     else :
+        #         reason = EntityCruvedReason.DefaultValue
+        #     for action in ['C', 'U', 'V', 'D'] :
+        #         entity_cruved.setCanDo(action, False, reason)
+        #         entity_cruved.setChildrenCanDo(action, False, reason)
+        # else :
+        #     if (hasChildren) :
+        #         entity_cruved.setCanDo('D', False, EntityCruvedReason.HasChildren)
                 
-        return functional_cruved.serialize()
+        # return entity_cruved.serialize()
 
     
     @pre_load
@@ -443,9 +444,7 @@ class MonitoringObservationsSchema(MA.SQLAlchemyAutoSchema):
     pk = fields.Method("set_pk", dump_only=True)
     id_base_site = fields.Method("set_id_base_site", dump_only=True)
     parents = fields.Method("get_parents", dump_only=True)
-    af_opened = fields.Method("is_af_opened", dump_only=True)
-    site_active = fields.Method("is_site_active", dump_only=True)
-    functional_cruved = fields.Method("get_functional_permission", dump_only = True)
+    entity_cruved = fields.Method("get_entity_cruved", dump_only = True)
 
 
     def set_pk(self, obj):
@@ -468,40 +467,42 @@ class MonitoringObservationsSchema(MA.SQLAlchemyAutoSchema):
         parents = generate_parents_data(hierarchy_list, obj)
         return parents
 
-    def is_af_opened(self, obj):
-        visit = self.get_parents(obj)["visit"]
-        if "af_opened" in visit :
-            return visit["af_opened"]
-        return None
+    # def is_af_opened(self, obj):
+    #     visit = self.get_parents(obj)["visit"]
+    #     if "af_opened" in visit :
+    #         return visit["af_opened"]
+    #     return None
 
     
 
-    def is_site_active(self, obj):
-        site = self.get_parents(obj)["site"]
-        if "active" in site :
-            return site["active"]
-        return None
+    # def is_site_active(self, obj):
+    #     site = self.get_parents(obj)["site"]
+    #     if "active" in site :
+    #         return site["active"]
+    #     return None
 
 
-    def get_functional_permission(self, obj) :
-        functional_cruved = FunctionalCruvedGetter()
-        isAfOpen = self.is_af_opened(obj) == True 
-        isSiteActive = self.is_site_active(obj) == True
-        hasChildren = len(obj.observation_details) > 0
-        if (not (isAfOpen and isSiteActive)) :
-            if (self.is_af_opened(obj) == False) :
-                reason = FunctionalCruvedReason.ClosedAcquisitionFrame
-            elif (self.is_site_active(obj)):
-                reason = FunctionalCruvedReason.InactiveSite
-            else :
-                reason = FunctionalCruvedReason.DefaultValue
-            for action in  ['C', 'U', 'V', 'D'] :
-                functional_cruved.setCanDo(action, False, reason)
-                functional_cruved.setChildrenCanDo(action, False, reason)
-        else :
-            if (hasChildren) :
-                functional_cruved.setCanDo('D', False, FunctionalCruvedReason.HasChildren)
-        return functional_cruved.serialize()
+    def get_entity_cruved(self, obj) :
+        return obj.get_entity_cruved().serialize()
+        # entity_cruved = EntityCruvedRoot()
+        # isAfOpen = self.is_af_opened(obj) == True 
+        # isSiteActive = self.is_site_active(obj) == True
+        # hasChildren = len(obj.observation_details) > 0
+        # if (entity_cruved.checksLevelFromVisitGeneric(isAfOpen, isSiteActive)) :
+        # # if (not (isAfOpen and isSiteActive)) :
+        # #     if (self.is_af_opened(obj) == False) :
+        # #         reason = FunctionalCruvedReason.ClosedAcquisitionFrame
+        # #     elif (self.is_site_active(obj)):
+        # #         reason = FunctionalCruvedReason.InactiveSite
+        # #     else :
+        # #         reason = FunctionalCruvedReason.DefaultValue
+        # #     for action in  ['C', 'U', 'V', 'D'] :
+        # #         entity_cruved.setCanDo(action, False, reason)
+        # #         entity_cruved.setChildrenCanDo(action, False, reason)
+        # #else :
+        #     if (hasChildren) :
+        #         entity_cruved.setCanDo('D', False, EntityCruvedReason.HasChildren)
+        # return entity_cruved.serialize()
 
 
 
@@ -525,9 +526,7 @@ class MonitoringObservationsDetailsSchema(MA.SQLAlchemyAutoSchema):
     id_base_visit = fields.Method("set_id_base_visit", dump_only=True)
 
     parents = fields.Method("get_parents", dump_only=True)
-    af_opened = fields.Method("is_af_opened", dump_only=True)
-    site_active = fields.Method("is_site_active", dump_only=True)
-    functional_cruved = fields.Method("get_functional_permission", dump_only = True)
+    entity_cruved = fields.Method("get_entity_cruved", dump_only = True)
 
     def get_parents(self, obj):
         parents = {}
@@ -550,33 +549,34 @@ class MonitoringObservationsDetailsSchema(MA.SQLAlchemyAutoSchema):
         return obj.observation.visit.id_base_visit
 
 
-    def is_af_opened(self, obj):
-        visit = self.get_parents(obj)["visit"]
-        if "af_opened" in visit :
-            return visit["af_opened"]
-        return None
+    # def is_af_opened(self, obj):
+    #     visit = self.get_parents(obj)["visit"]
+    #     if "af_opened" in visit :
+    #         return visit["af_opened"]
+    #     return None
 
-    def is_site_active(self, obj):
-        site = self.get_parents(obj)["site"]
-        if "active" in site :
-            return site["active"]
-        return None
+    # def is_site_active(self, obj):
+    #     site = self.get_parents(obj)["site"]
+    #     if "active" in site :
+    #         return site["active"]
+    #     return None
 
 
-    def get_functional_permission(self, obj) :
-        functional_cruved = FunctionalCruvedGetter()
-        isSiteActive = self.is_site_active(obj) 
-        isAfOpened = self.is_af_opened(obj)
-        if (not (isSiteActive and isAfOpened)) :
-            reason = FunctionalCruvedReason.DefaultValue
-            if (isAfOpened == False) :
-                reason = FunctionalCruvedReason.ClosedAcquisitionFrame
-            elif (isSiteActive == False):
-                reason = FunctionalCruvedReason.InactiveSite
+    def get_entity_cruved(self, obj) :
+        return obj.get_entity_cruved().serialize()
+        # entity_cruved = EntityCruvedRoot()
+        # isSiteActive = self.is_site_active(obj) 
+        # isAfOpened = self.is_af_opened(obj)
+        # if (not (isSiteActive and isAfOpened)) :
+        #     reason = EntityCruvedReason.DefaultValue
+        #     if (isAfOpened == False) :
+        #         reason = EntityCruvedReason.ClosedAcquisitionFrame
+        #     elif (isSiteActive == False):
+        #         reason = EntityCruvedReason.InactiveSite
                 
-            for action in  ['C', 'U', 'V', 'D'] :
-                functional_cruved.setCanDo(action, False, reason)
-        return functional_cruved.serialize()
+        #     for action in  ['C', 'U', 'V', 'D'] :
+        #         entity_cruved.setCanDo(action, False, reason)
+        # return entity_cruved.serialize()
     
 
     @pre_load

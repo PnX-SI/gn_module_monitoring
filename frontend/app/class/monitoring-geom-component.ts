@@ -209,7 +209,6 @@ export class MonitoringGeomComponent implements OnInit {
 
   setCanCreateObj(functionalCruved : any)
   {
-    
     for (let t of this.dataTableConfig)
     {
       t["canCreateObj"] = functionalCruved["C"].status;

@@ -311,10 +311,10 @@ def delete_site(scope, _id, module_code=None):
     if not site.has_instance_permission(scope=scope):
         raise Forbidden(f"User {g.current_user} cannot delete site {site.id_base_site}")
 
-    schema = add_specific_attributes(MonitoringSitesSchemaCruved, ObjectType.SITE, module_code)
-    data = schema(exclude=("module",)).dump(site)
-    if (data["functional_cruved"]["object"]['D']["status"] == False) :
-        raise Forbidden(TranslationServiceMonitoring().translate(data["functional_cruved"]["object"]['D']["reason"]))
+
+    canDo = site.get_entity_cruved().canDo('D')
+    if (canDo.status == False) :
+        raise Forbidden(TranslationServiceMonitoring().translate(canDo.reason.value))
     
     db.session.delete(site)
     db.session.commit()
@@ -338,8 +338,8 @@ def create_or_update_site(post_data: dict, action: str, module_code: str = "gene
     db.session.commit()
 
     ret = MonitoringSitesSchema(unknown=EXCLUDE).dump(site)
-    if (ret["functional_cruved"]["object"][action]["status"] == False) :
+    if (ret["entity_cruved"]["object"][action]["status"] == False) :
         db.session.rollback()
-        raise Forbidden(TranslationServiceMonitoring().translate(ret["functional_cruved"]["object"][action]["reason"]))
+        raise Forbidden(TranslationServiceMonitoring().translate(ret["entity_cruved"]["object"][action]["reason"]))
 
     return ret

@@ -133,10 +133,9 @@ def delete_observation(scope, _id, module_code):
         )
 
     
-    schema = add_specific_attributes(MonitoringObservationsSchema, ObjectType.OBSERVATION, module_code)
-    ret = schema().dump(observation)
-    if (ret["functional_cruved"]["object"]['D']["status"] == False) :
-        raise Forbidden(TranslationServiceMonitoring().translate(ret["functional_cruved"]["object"]['D']["reason"]))
+    canDo = observation.get_entity_cruved().canDo('D')
+    if (canDo.status == False) :
+        raise Forbidden(TranslationServiceMonitoring().translate(canDo.reason.value))
     
     db.session.delete(observation)
     db.session.commit()
@@ -194,9 +193,9 @@ def create_or_update_observation(post_data: dict,  action: str, module_code: str
     
     schema = add_specific_attributes(MonitoringObservationsSchema, ObjectType.OBSERVATION, module_code)
     ret = schema().dump(observation)    
-    if (ret["functional_cruved"]["object"][action]["status"] == False) :
+    if (ret["entity_cruved"]["object"][action]["status"] == False) :
         db.session.rollback()
-        raise Forbidden(ret["functional_cruved"]["object"][action]["reason"])
+        raise Forbidden(ret["entity_cruved"]["object"][action]["reason"])
     
 
     

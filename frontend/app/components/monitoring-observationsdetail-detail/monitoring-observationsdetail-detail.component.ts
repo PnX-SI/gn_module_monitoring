@@ -78,7 +78,7 @@ export class MonitoringObservationsDetailDetailComponent
           .resolveObjectProperties(detailData, fieldsConfig)
           .subscribe((data) => {
             this.objectDataResolved = data;
-            this.setCanCreateObj(data.functional_cruved.children);
+            this.setCanCreateObj(data.entity_cruved.children);
           });
       });
   }

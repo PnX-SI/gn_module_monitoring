@@ -75,7 +75,7 @@ export class MonitoringVisitsDetailComponent extends MonitoringGeomComponent imp
       // Resolve visit data
       this._dataUtilsService.resolveObjectProperties(detailData, fieldsConfig).subscribe((data) => {
         this.objectDataResolved = data;
-        this.setCanCreateObj(data.functional_cruved.children);
+        this.setCanCreateObj(data.entity_cruved.children);
       });
     });
 

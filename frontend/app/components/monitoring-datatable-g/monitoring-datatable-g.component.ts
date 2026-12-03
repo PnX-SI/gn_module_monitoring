@@ -333,11 +333,11 @@ export class MonitoringDatatableGComponent implements OnInit {
   }
 
   canDoAction(action: 'D' | 'U' | 'C'): boolean {
-    return this.obj.functional_cruved.object[action];
+    return this.obj.entity_cruved.object[action];
   }
 
   canDoChildrenAction(action: 'D' | 'U' | 'C', row: any): boolean {
-    return row.functional_cruved.children[action];
+    return row.entity_cruved.object[action];
   }
 
   // tooltipAction(action: 'D' | 'U' | 'C', row: any, default_message: string): string {

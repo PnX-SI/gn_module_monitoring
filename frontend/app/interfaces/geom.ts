@@ -50,7 +50,7 @@ export interface ISite extends IGeomObject {
   id_inventor: number;
   inventor: string[];
   deleted: boolean;
-  functional_cruved: IFunctionalCruved;
+  entity_cruved: IFunctionalCruved;
 }
 
 export interface IFunctionalCruved 

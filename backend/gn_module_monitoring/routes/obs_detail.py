@@ -34,7 +34,11 @@ from gn_module_monitoring.utils.routes import (
     sort,
 )
 
+from gn_module_monitoring.monitoring.utils import TranslationServiceMonitoring
+
+
 OBJECT_CODE = "MONITORINGS_VISITES"
+
 
 
 @blueprint_api.route("/<string:module_code>/observation_details/<int:_id>", methods=["DELETE"])
@@ -45,6 +49,11 @@ def delete_obs_detail(scope, _id: int, module_code: str):
         raise Forbidden(
             f"User {g.current_user} cannot delete observation detail {obs_detail.id_base_obs_detail}"
         )
+
+    canDo = obs_detail.get_entity_cruved().canDo('D')
+    if (canDo.status == False) :
+        raise Forbidden(TranslationServiceMonitoring().translate(canDo.reason.value))
+    
     db.session.delete(obs_detail)
     db.session.commit()
     return {"success": "Item is successfully deleted"}, 200
@@ -54,7 +63,7 @@ def delete_obs_detail(scope, _id: int, module_code: str):
 @permissions.check_cruved_scope("C", object_code=OBJECT_CODE)
 def post_obs_detail(module_code: str):
     post_data = dict(request.get_json())
-    return create_or_update_obs_detail(post_data, module_code=module_code)
+    return create_or_update_obs_detail(post_data, 'C', module_code=module_code)
 
 
 @blueprint_api.route("/<string:module_code>/observation_details/<int:_id>", methods=["PATCH"])
@@ -68,7 +77,7 @@ def patch_obs_detail(scope, module_code: str, _id: int):
     post_data = dict(request.get_json())
     if not "id_observation_detail" in post_data:
         post_data["id_observation_detail"] = _id
-    return create_or_update_obs_detail(post_data, module_code=module_code)
+    return create_or_update_obs_detail(post_data, 'U', module_code=module_code)
 
 
 @blueprint_api.route("/<string:module_code>/observation_details", methods=["GET"])
@@ -141,7 +150,7 @@ def get_obs_detail_by_id(scope: int, module_code: str, id: int):
     return data
 
 
-def create_or_update_obs_detail(post_data: dict, module_code: str = "generic"):
+def create_or_update_obs_detail(post_data: dict, action: str, module_code: str = "generic"):
     """
     Create or update an observation detail.
 
@@ -162,4 +171,11 @@ def create_or_update_obs_detail(post_data: dict, module_code: str = "generic"):
     schema = add_specific_attributes(
         MonitoringObservationsDetailsSchema, ObjectType.OBSERVATION_DETAIL, module_code
     )
-    return schema().dump(obs_detail)
+
+    ret = schema().dump(obs_detail)
+    if (ret["entity_cruved"]["object"][action]["status"] == False) :
+        db.session.rollback()
+        raise Forbidden(ret["entity_cruved"]["object"][action]["reason"])
+        
+
+    return ret
