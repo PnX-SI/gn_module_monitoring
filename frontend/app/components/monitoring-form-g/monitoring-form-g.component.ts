@@ -449,8 +449,6 @@ export class MonitoringFormGComponent implements OnInit, AfterViewInit {
   navigateToAddChildren() {
     // TODO CHANGE action=> Rafraichir les données si l'enregistrement c'est bien passé
     // notament pour la carte
-    this._formService.changeCurrentEditMode(false);
-
     this._navigationService.navigateToAddChildren(
       this.object[this.object.pk],
       this.object['siteId'],
@@ -486,6 +484,8 @@ export class MonitoringFormGComponent implements OnInit, AfterViewInit {
    */
   navigateToParent() {
     this.EditChange.emit(false); // patch bug navigation
+    // Sortie du mode édition : sinon le parent hérite de l'état `true` (BehaviorSubject partagé)
+    // et s'affiche en mode formulaire au lieu de sa fiche (avec la liste des enfants)
     const rawParentsPath = this.queryParams['parents_path'] || [];
     const parentsPath = Array.isArray(rawParentsPath) ? rawParentsPath : [rawParentsPath];
 
@@ -573,7 +573,6 @@ export class MonitoringFormGComponent implements OnInit, AfterViewInit {
       this.deleteSpinner = this.deleteModal = false;
 
       this.object.deleted = true;
-      this._formService.changeCurrentEditMode(false);
       this._commonService.regularToaster(
         'info',
         this.translate.instant('Monitoring.Actions.Deleted')

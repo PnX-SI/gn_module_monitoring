@@ -320,6 +320,7 @@ export class MonitoringGeomComponent implements OnInit {
   }
 
   ngOnDestroy() {
+    this._formService.changeCurrentEditMode(false);
     this.currentEditModeSubscription.unsubscribe();
   }
 }
