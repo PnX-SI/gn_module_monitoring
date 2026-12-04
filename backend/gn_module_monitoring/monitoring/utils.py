@@ -29,8 +29,8 @@ class MessageServiceMonitoring :
     def getMessage(self, key, entity_type, children_entity_type = None) :
         if (key in MessageServiceMonitoring.messages) :
             value = MessageServiceMonitoring.messages[key]
-            value.replace("#entity_type#", entity_type)
+            value = value.replace("#entity_type#", entity_type)
             if (children_entity_type != None) :
-                value.replace("#children_entity_type#", children_entity_type)
+                value = value.replace("#children_entity_type#", children_entity_type)
             return value
         return "Message inconnu"
