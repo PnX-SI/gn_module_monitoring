@@ -28,8 +28,8 @@ Cette version est l'aboutissement d'une importante refonte technique du module a
 - Ajout d'un badge indiquant le nombre de filtres actifs sur les tableaux de données (#699 par @jacquesfize)
 - Ajout d'un bouton pour arrêter le mode de saisie enchaînée (#802 par @jacquesfize)
 - Valeur par défaut des champs de nomenclature (#806 par @amandine-sahl)
-- Documentation : complément et mise en ligne avec docsify (#754, #799, #806 par @jacquesfize, @amandine-sahl)
-- Le libellé des champs additionnels de type nomenclature est désormais stocké en plus de leur identifiant (clé suffixée par \_label). Les données historiques sont migrées (#672 @amandine-sahl, @jacquesfize)
+- Documentation : complément et mise en ligne avec docsify, accessible sur https://pnx-si.github.io/gn_module_monitoring/ (#754, #799, #806 par @jacquesfize, @amandine-sahl)
+- Le libellé des champs additionnels de type nomenclature est désormais stocké en plus de leur identifiant (clé suffixée par `_label`). Les données historiques sont migrées (#672 @amandine-sahl, @jacquesfize)
 - [Import] Amélioration de l'import des nomenclatures et des types de site (#813 par @jacquesfize) :
   - import des types de site depuis la colonne du fichier source
   - les champs propres à un type de site ne sont obligatoires que pour les sites de ce type
@@ -47,7 +47,6 @@ Cette version est l'aboutissement d'une importante refonte technique du module a
 - Prise en compte du paramètre `multiple` pour les types de widget `area` et `municipalities` (#607, https://github.com/PnX-SI/GeoNature/pull/4476 par @Pierre-Narcisi)
 - Installation : prise en compte du SRID local pour les groupes de sites (#589, #630 par @amandine-sahl)
 - Corrections de l'import (#813 par @jacquesfize) :
-
   - import de visites / observations dans des sites / visites existants
   - détection des champs obligatoires (colonnes NOT NULL, champs conditionnés par une instruction JS, nomenclatures mises en correspondance)
   - vérification des champs `taxonomy` avec leur propre liste de taxons
@@ -73,11 +72,11 @@ Cette version est l'aboutissement d'une importante refonte technique du module a
 - **Widget de type `area` et `municipalities`** : Si vous aviez le cas particulier d'un champ additionnel de ce type avec la propriété `"multiple": false`, celle-ci n'était pas bien prise en compte (#607). Cela est désormais corrigé et, les données de ce type de champ doivent être modifiées de façon à ne pas stocker les valeurs associées dans des array :
   ```sql
   -- Exemple de mise à jour de la propriété commune_aa de la table gn_monitoring.t_site_complements
-  -- Requete à adapter :
+  -- Requête à adapter :
     --  - table concernée
     --  - nom du champ
     --  - type de données stockées : si id_area alors ::int si code_area alors ::varchar
-    --  - filtre de selection utilisé si plusieurs modules ont la propriété commune_aa avec des définitions différentes
+    --  - filtre de sélection utilisé si plusieurs modules ont la propriété commune_aa avec des définitions différentes
   WITH data_to_update AS (
   SELECT
   	tsc.id_base_site,
