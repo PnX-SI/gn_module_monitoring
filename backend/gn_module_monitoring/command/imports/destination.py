@@ -9,6 +9,10 @@ from geonature.core.imports.models import (
     Destination,
 )
 
+# Monitoring destinations allow the empty value of single-valued nomenclature fields to be
+# mapped to "no value" (left empty): protocol nomenclatures often have no "Non renseigné" value
+ALLOW_NOMENCLATURE_NO_VALUE = True
+
 
 def upsert_bib_destination(module_data: dict) -> Destination:
     """
@@ -38,6 +42,8 @@ def upsert_bib_destination(module_data: dict) -> Destination:
             "label": module_data["module_label"],
             "table_name": f"t_imports_{module_data['module_code'].lower()}",
             "module_code": module_data["module_code"],
+            # see ALLOW_NOMENCLATURE_NO_VALUE
+            "allow_nomenclature_no_value": ALLOW_NOMENCLATURE_NO_VALUE,
         }
         for key, value in data.items():
             setattr(existing_destination, key, value)
@@ -54,6 +60,7 @@ def upsert_bib_destination(module_data: dict) -> Destination:
         "label": destination_name(module_data["module_label"]),
         "table_name": f"t_imports_{module_data['module_code'].lower()}",
         "active": True,
+        "allow_nomenclature_no_value": ALLOW_NOMENCLATURE_NO_VALUE,
     }
     destination = Destination(**destination_data)
     db.session.add(destination)

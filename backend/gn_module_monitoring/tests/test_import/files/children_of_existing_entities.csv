@@ -1,0 +1,4 @@
+uuid_base_site;s__base_site_code;s__base_site_name;s__base_site_description;s__meteo;s__profondeur_grotte;s__contact_name;s__first_use_date;s__roost_type;y;x;uuid_base_visit;v__visit_date_min;v__visit_date_max;v__meteo;v__observers;uuid_observation;o__cd_nom;o__comments;id_dataset
+550e8400-e29b-41d4-a716-446655440002;;;;;;;;;;;7d0b1a4e-3c2f-4b8a-9e6d-1f2a3b4c5d01;02/02/2025;02/02/2025;beau;test_user1;7d0b1a4e-3c2f-4b8a-9e6d-1f2a3b4c5e01;@VALID_CDNOM@;New visit observation 1;@VALID_DATASET_UUID@
+550e8400-e29b-41d4-a716-446655440002;;;;;;;;;;;7d0b1a4e-3c2f-4b8a-9e6d-1f2a3b4c5d01;02/02/2025;02/02/2025;beau;test_user1;7d0b1a4e-3c2f-4b8a-9e6d-1f2a3b4c5e02;@VALID_CDNOM@;New visit observation 2;@VALID_DATASET_UUID@
+550e8400-e29b-41d4-a716-446655440002;;;;;;;;;;;24ff384e-4af7-482c-bf6a-d10c2eb0eb94;;;;;7d0b1a4e-3c2f-4b8a-9e6d-1f2a3b4c5e03;@VALID_CDNOM@;Existing visit observation;

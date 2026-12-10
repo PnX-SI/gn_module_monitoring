@@ -5,14 +5,11 @@ from sqlalchemy import text
 
 from gn_module_monitoring.command.imports.utils import destination_name
 from gn_module_monitoring.config.repositories import get_config
-from gn_module_monitoring.config.utils import (
-    json_from_file,
-    monitoring_module_config_path,
-    json_config_from_file,
-)
+from gn_module_monitoring.config.utils import json_config_from_file
 from gn_module_monitoring.command.imports.entity import (
     get_entities_protocol,
     get_entity_parent,
+    get_protocol_tree,
     insert_entities,
     insert_entity_field_relations,
     update_entity_label,
@@ -59,11 +56,7 @@ def get_protocol_data(module_code: str, id_destination: int):
     entities = get_entities_protocol(module_code)
     config_module = get_config(module_code, force=True)
 
-    module_config_dir_path = monitoring_module_config_path(module_code)
-    module_config_path = module_config_dir_path / "config.json"
-    module_config = json_from_file(module_config_path)
-
-    tree = module_config.get("tree", {}).get("module", {})
+    tree = get_protocol_tree(module_code)
 
     # Ensure all configurations are loaded in a dict
     entity_confs = {entity_code: config_module.get(entity_code, {}) for entity_code in entities}

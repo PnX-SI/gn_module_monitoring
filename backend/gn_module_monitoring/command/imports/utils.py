@@ -31,7 +31,9 @@ def map_field_type_sqlalchemy(type_column: str):
     )
 
     type_mapping = SQL_DATA_TYPE_MAPPING | {
-        "geometry_4326": Geometry("GEOMETRY", 4326),
-        "geometry_local": Geometry("GEOMETRY", srid_site),
+        # spatial indexes are created by create_transient_table, with a name of at most
+        # 63 characters (GeoAlchemy2 names them idx_<table>_<column>, which may be too long)
+        "geometry_4326": Geometry("GEOMETRY", 4326, spatial_index=False),
+        "geometry_local": Geometry("GEOMETRY", srid_site, spatial_index=False),
     }
     return type_mapping.get(type_column.lower(), String)

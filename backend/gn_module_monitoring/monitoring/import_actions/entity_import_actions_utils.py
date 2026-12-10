@@ -3,9 +3,15 @@ from geonature.core.imports.checks.dataframe.cast import check_types
 from geonature.core.imports.checks.dataframe.core import check_required_values
 from geonature.core.imports.checks.sql import (
     check_cd_nom,
+    check_existing_uuid,
 )
 import re
+from typing import Optional
+
 from sqlalchemy.orm.exc import NoResultFound
+
+from geonature.core.imports.checks.sql.nomenclature import is_multiple_nomenclature_field
+from pypnnomenclature.repository import get_nomenclature_id_term
 
 
 class EntityImportActionsUtils:
@@ -26,9 +32,50 @@ class EntityImportActionsUtils:
             imprt, entity, df, fields
         )  # FIXME do not check site and visit uuid twice
 
-        updated_cols |= check_required_values(imprt, entity, df, fields)
+        # Empty cells of nomenclature fields are mapped to a nomenclature during the content
+        # mapping step: when the empty value is mapped, a mandatory nomenclature field is not
+        # missing (its value is checked after the mapping, see do_nomenclatures_mapping).
+        referenced_in_conditions = {
+            name
+            for field in fields.values()
+            for name in (field.optional_conditions or []) + (field.mandatory_conditions or [])
+        }
+        required_fields = {
+            name: field
+            for name, field in fields.items()
+            if name in referenced_in_conditions
+            or not EntityImportActionsUtils.is_empty_value_mapped(imprt, field)
+        }
+        updated_cols |= check_required_values(imprt, entity, df, required_fields)
 
         return updated_cols
+
+    @staticmethod
+    def is_empty_value_mapped(imprt: TImports, field) -> bool:
+        """
+        Tell whether the empty value of a nomenclature field is content mapped.
+
+        Parameters
+        ----------
+        imprt : TImports
+            The import.
+        field : BibFields
+            The field to check.
+
+        Returns
+        -------
+        bool
+            True if the field is a single-valued nomenclature field and its empty value
+            (``""`` or ``"null"`` key) is mapped to a nomenclature in the import content
+            mapping. Always False for multi-valued nomenclature fields, whose empty cells mean
+            "no value" and are never mapped.
+        """
+        if field.mnemonique is None:
+            return False
+        if is_multiple_nomenclature_field(imprt.destination.get_transient_table(), field):
+            return False
+        values = (imprt.contentmapping or {}).get(field.mnemonique) or {}
+        return bool(values.get("") or values.get("null"))
 
     @staticmethod
     def get_destination_fields(imprt: TImports, entity: Entity):
@@ -84,16 +131,111 @@ class EntityImportActionsUtils:
 
     @staticmethod
     def get_default_values_for_hidden_fields(imprt: TImports, entity_code: str):
+        """
+        Get the default values of the hidden fields of an entity.
+
+        Parameters
+        ----------
+        imprt : TImports
+            The import.
+        entity_code : str
+            Code of the entity (site, visit, observation).
+
+        Returns
+        -------
+        dict
+            Mapping of the hidden fields (``BibFields``) to their default value (``value`` of
+            the field configuration). Nomenclature default values
+            (``{"cd_nomenclature": ..., "code_nomenclature_type": ...}``) are resolved to the
+            nomenclature identifier; unresolved dynamic values (e.g. ``__MODULE.CD_NOM``) and
+            unknown nomenclatures are ignored.
+        """
         default_values = {}
         if EntityImportActionsUtils.is_entity_defined_in_import(imprt, entity_code):
             entity = EntityImportActionsUtils.get_entity(imprt, entity_code)
             fields = [ef.field for ef in entity.fields]
             for field in fields:
                 if not field.display and field.type_field_params is not None:
-                    default_value = field.type_field_params.get("value", None)
+                    default_value = EntityImportActionsUtils.resolve_default_value(
+                        field.type_field_params.get("value", None)
+                    )
                     if default_value is not None:
                         default_values[field] = default_value
         return default_values
+
+    @staticmethod
+    def resolve_default_value(default_value):
+        """
+        Resolve a default value of the protocol configuration to a value to insert.
+
+        Parameters
+        ----------
+        default_value : Any
+            ``value`` of a field configuration.
+
+        Returns
+        -------
+        Any
+            The nomenclature identifier for a nomenclature default value, None for a dynamic
+            value (``__...``) or an unknown nomenclature, the value itself otherwise.
+        """
+        if isinstance(default_value, str) and default_value.startswith("__"):
+            return None
+        if isinstance(default_value, dict) and "cd_nomenclature" in default_value:
+            return get_nomenclature_id_term(
+                default_value.get("code_nomenclature_type"),
+                default_value["cd_nomenclature"],
+                raise_exp=False,
+            )
+        return default_value
+
+    @staticmethod
+    def get_taxonomy_id_list(config: dict, entity_code: str, field) -> Optional[int]:
+        """
+        Get the TaxHub list used to check a taxonomy field.
+
+        Parameters
+        ----------
+        config : dict
+            Configuration of the monitoring module (see ``get_config``).
+        entity_code : str
+            Code of the entity of the field (site, visit, observation).
+        field : BibFields
+            The taxonomy field.
+
+        Returns
+        -------
+        int or None
+            Identifier of the TaxHub list, or None if no list is defined (any cd_nom of
+            Taxref is then accepted).
+
+        Notes
+        -----
+        A taxonomy widget may define its own ``id_list`` (e.g. a list of tree species for a site
+        additional field) which differs from the module taxonomy list
+        (``__MODULE.ID_LIST_TAXONOMY``). Priority:
+
+        1. ``id_list`` of the field in the current module configuration (dynamic values such
+           as ``__MODULE.ID_LIST_TAXONOMY`` are already resolved);
+        2. ``id_list`` stored in ``bib_fields.type_field_params`` at protocol installation;
+        3. the module taxonomy list.
+        """
+        field_name = EntityImportActionsUtils.get_destination_column_name(field.name_field)
+        field_config = (config.get(entity_code) or {}).get("fields", {}).get(field_name) or {}
+        candidates = [
+            field_config.get("id_list"),
+            (field.type_field_params or {}).get("id_list"),
+            config["custom"].get("__MODULE.ID_LIST_TAXONOMY"),
+        ]
+        for id_list in candidates:
+            if id_list is None or id_list == "":
+                continue
+            try:
+                return int(id_list)
+            except (TypeError, ValueError):
+                # unresolved dynamic value (e.g. "__MODULE.ID_LIST_TAXONOMY")
+                continue
+        return None
 
     @staticmethod
     def check_cd_nom_on_taxonomy_field(imprt: TImports, entity_code: str):
@@ -111,5 +253,42 @@ class EntityImportActionsUtils:
                     imprt,
                     entity,
                     field,
-                    config["custom"].get("__MODULE.ID_LIST_TAXONOMY"),
+                    EntityImportActionsUtils.get_taxonomy_id_list(config, entity_code, field),
                 )
+
+    @staticmethod
+    def skip_existing_entities(imprt: TImports, entity_code: str, uuid_field_name: str):
+        """
+        Skip the rows referencing an entity which already exists in the destination.
+
+        Parameters
+        ----------
+        imprt : TImports
+            The import to check.
+        entity_code : str
+            Code of the entity (site, visit, observation).
+        uuid_field_name : str
+            Name of the UUID field of the entity (e.g. ``uuid_base_site``).
+
+        Notes
+        -----
+        - Rows whose UUID already exists in the destination table are not imported (validity
+          set to None, SKIP_EXISTING_UUID warning), so that children can be attached to the
+          existing entity (see ``set_id_parent_from_destination``).
+        - It must be done *before* dataframe checks: rows only referencing an existing parent
+          usually don't contain all the parent data and would otherwise be reported as
+          erroneous (missing values...), making all their children erroneous too.
+        - UUIDs are compared on the source column (as text) since source values are not yet
+          cast at this stage (see ``check_existing_uuid`` with ``from_source=True``).
+        """
+        if not EntityImportActionsUtils.is_entity_defined_in_import(imprt, entity_code):
+            return
+        if uuid_field_name not in imprt.fieldmapping:
+            return
+        entity = EntityImportActionsUtils.get_entity(imprt, entity_code)
+        uuid_field = next(
+            (ef.field for ef in entity.fields if ef.field.name_field == uuid_field_name), None
+        )
+        if uuid_field is None:
+            return
+        check_existing_uuid(imprt, entity, uuid_field, skip=True, from_source=True)

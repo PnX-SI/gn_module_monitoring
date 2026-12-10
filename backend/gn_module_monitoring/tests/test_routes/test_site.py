@@ -921,14 +921,14 @@ class TestSiteWithModule:
                 "id_area",
                 "commune_aa",
                 "flo",
-                2,
+                1,
                 0,
             ),
             (
                 "id_area",
                 "commune_areas",
                 "flo",
-                2,
+                1,
                 0,
             ),
             (
@@ -937,7 +937,7 @@ class TestSiteWithModule:
                 "flo",
                 3,
                 3,
-            ),
+            ),  # Pas de filtre si la colonne stockée n'est pas id_area donc retourne toujours tous les résulats
         ],
     )
     def test_get_module_sites_with_filter_on_site_type_specific_area_attribute(
@@ -957,9 +957,9 @@ class TestSiteWithModule:
         florac = db.session.scalar(select(LAreas).where(LAreas.area_code == "48061"))
         ispagnac = db.session.scalar(select(LAreas).where(LAreas.area_code == "48075"))
         generate_sites = [
-            [getattr(florac, column_value), getattr(ispagnac, column_value)],
-            [getattr(florac, column_value)],
-            [],
+            getattr(ispagnac, column_value),
+            getattr(florac, column_value),
+            None,
         ]
         for site_data in generate_sites:
             add_site(data={filter_name: site_data})
@@ -977,6 +977,42 @@ class TestSiteWithModule:
         )
         sites_response = response.json["items"]
         assert len(sites_response) == expected_not_found
+
+    def test_get_module_sites_with_filter_on_site_type_specific_area_multiple_attribute(
+        self,
+        test_module_user,
+        add_site,
+    ):
+        set_logged_user_cookie(self.client, test_module_user)
+
+        column_value = "id_area"
+        filter_name = "commune_multiple"
+        filter_value = "flo"
+        # 48075	Ispagnac
+        # 48061	Florac Trois Rivières
+        florac = db.session.scalar(select(LAreas).where(LAreas.area_code == "48061"))
+        ispagnac = db.session.scalar(select(LAreas).where(LAreas.area_code == "48075"))
+        generate_sites = [
+            [getattr(florac, column_value), getattr(ispagnac, column_value)],
+            [getattr(florac, column_value)],
+            [],
+        ]
+        for site_data in generate_sites:
+            add_site(data={filter_name: site_data})
+        filter_params = {filter_name: filter_value}
+        response = self.client.get(
+            url_for("monitorings.api.get_sites", module_code="test", **filter_params)
+        )
+        assert response.status_code == 200
+        sites_response = response.json["items"]
+        assert len(sites_response) == 2
+
+        filter_params = {filter_name: "notfound"}
+        response = self.client.get(
+            url_for("monitorings.api.get_sites", module_code="test", **filter_params)
+        )
+        sites_response = response.json["items"]
+        assert len(sites_response) == 0
 
     def test_get_module_sites_with_filter_on_site_nb_visits(
         self, test_module_user, add_site, datasets
@@ -1160,6 +1196,36 @@ class TestSiteWithModule:
             self._get_meteo_value(m).id_nomenclature for m in expected_meteo_values
         ]
         assert sites_meteos == expected_meteo_ids
+
+    @pytest.mark.parametrize("dir", ["asc", "desc"])
+    def test_get_module_sites_ordering_by_specific_property_empty_values_last(
+        self, test_module_user, add_site, dir
+    ):
+        """Les valeurs vides (NULL, chaîne vide, blancs, clé absente) sont
+        triées en dernier quel que soit le sens du tri"""
+        set_logged_user_cookie(self.client, test_module_user)
+        add_site(data={"contact_name": None})
+        add_site(data={"contact_name": "Robert"})
+        add_site(data={"contact_name": ""})
+        add_site(data={"contact_name": "Alice"})
+        add_site(data={"contact_name": " "})
+        add_site(data={})
+
+        response = self.client.get(
+            url_for(
+                "monitorings.api.get_sites",
+                module_code="test",
+                sort="contact_name",
+                sort_dir=dir,
+                limit=10,
+            )
+        )
+        assert response.status_code == 200
+        names_response = [s.get("contact_name") for s in response.json["items"]]
+        assert len(names_response) == 6
+        expected_names = ["Alice", "Robert"] if dir == "asc" else ["Robert", "Alice"]
+        assert names_response[:2] == expected_names
+        assert all(not (name or "").strip() for name in names_response[2:])
 
     @staticmethod
     def add_visit(site, dataset):

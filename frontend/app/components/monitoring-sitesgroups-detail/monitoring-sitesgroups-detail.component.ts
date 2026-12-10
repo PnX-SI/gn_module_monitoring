@@ -127,7 +127,6 @@ export class MonitoringSitesgroupsDetailComponent
     this._geojsonService.removeAllFeatureGroup();
     this.destroyed$.next(true);
     this.destroyed$.complete();
-    this._formService.changeCurrentEditMode(false);
   }
 
   onbEditChange(event: boolean) {

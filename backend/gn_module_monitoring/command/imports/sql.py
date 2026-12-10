@@ -1,4 +1,7 @@
 from gn_module_monitoring.command.imports.utils import map_field_type_sqlalchemy
+import hashlib
+
+from geoalchemy2 import Geometry
 from sqlalchemy.dialects.postgresql import JSONB
 
 from sqlalchemy import (
@@ -9,6 +12,7 @@ from sqlalchemy import (
     String,
     Boolean,
     ForeignKey,
+    Index,
     PrimaryKeyConstraint,
     text,
 )
@@ -124,4 +128,36 @@ def get_imports_table_metadata(module_code: str, protocol_data) -> Table:
 
     schema = "gn_imports"
 
-    return Table(table_name, metadata, *columns, schema=schema)
+    table = Table(table_name, metadata, *columns, schema=schema)
+    for column in table.columns:
+        if isinstance(column.type, Geometry):
+            Index(
+                postgresql_identifier(f"idx_{table_name}_{column.name}"),
+                column,
+                postgresql_using="gist",
+            )
+    return table
+
+
+POSTGRESQL_MAX_IDENTIFIER_LENGTH = 63
+
+
+def postgresql_identifier(name: str) -> str:
+    """
+    Shorten an identifier to the maximum length allowed by PostgreSQL (63 characters).
+
+    Parameters
+    ----------
+    name : str
+        The identifier (e.g. an index name built from the table and column names).
+
+    Returns
+    -------
+    str
+        ``name`` if short enough, otherwise its beginning followed by a hash of the whole name
+        (so that two long names sharing the same beginning remain distinct).
+    """
+    if len(name) <= POSTGRESQL_MAX_IDENTIFIER_LENGTH:
+        return name
+    digest = hashlib.md5(name.encode()).hexdigest()[:8]
+    return f"{name[:POSTGRESQL_MAX_IDENTIFIER_LENGTH - len(digest) - 1]}_{digest}"

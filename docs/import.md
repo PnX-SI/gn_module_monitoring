@@ -15,9 +15,34 @@ Depuis la version 2.17.0 de GeoNature, un ensemble de fonctionnalités ont été
 - Les instructions en JavaScript (JS) utilisées pour paramétrer un champ d'une entité (site, visite, observation) ne sont pas encore prises en compte. Ces instructions sont autorisées dans les propriétés `hidden` et `required`. À ce jour :
 
   - Si l'affichage d'un champ (propriété `hidden`) est conditionné par une instruction en JS, il est toujours affiché dans les champs de l'import.
-  - Si l'obligation d'un champ (propriété `required`) est conditionné par une instruction en JS, ce dernier est toujours requis dans les champs de l'import.
+  - Si l'obligation d'un champ (propriété `required`) est conditionnée par une instruction en JS, ce dernier n'est **pas obligatoire** dans l'import, puisque la condition ne peut pas être évaluée côté serveur. Il en est de même pour un champ obligatoire (`required: true`) dont l'affichage (`hidden`) est conditionné par une instruction en JS.
 
   Des développements sont en cours pour que ces conditions en JS deviennent utilisables dans le module Monitoring et dans le module Import.
+
+## Champs à valeurs multiples
+
+Certains champs acceptent plusieurs valeurs (propriété `multiple: true`, widgets `multiselect`, `checkbox`, etc.). Dans le fichier CSV, ces valeurs sont renseignées dans une même cellule, **séparées par une virgule** (ex. : `Cercle, Point`). Un tableau JSON (ex. : `["Cercle", "Point"]`) est également accepté.
+
+- Pour les champs de type nomenclature à valeurs multiples (widget `nomenclature` ou `datalist` dont l'`api` est `nomenclatures/nomenclature/<TYPE>`), chaque valeur de la cellule est proposée séparément lors de l'étape de correspondance des nomenclatures. Une ligne est en erreur (`INVALID_NOMENCLATURE`) si au moins une de ses valeurs ne correspond à aucune nomenclature.
+  > ⚠️ La prise en charge des `datalist` de nomenclatures (type lu dans l'URL de l'`api`) est **dépréciée** et sera supprimée dans une prochaine version. Utilisez de préférence le widget `nomenclature` avec le paramètre `code_nomenclature_type`.
+- Une cellule vide d'un champ à valeurs multiples signifie « aucune valeur » (ex. : un arbre sans marquage) : elle n'est pas proposée lors de l'étape de correspondance des nomenclatures et le champ reste vide. Si le champ est obligatoire (ex. : « Type(s) de site »), la ligne est en erreur (`MISSING_VALUE`).
+- Pour les champs nomenclature à valeur unique, la valeur vide est proposée lors de l'étape de correspondance des nomenclatures. Elle peut être associée à une nomenclature (ex. : « Non renseigné »), ou au choix « Aucune valeur (laisser vide) » lorsque la nomenclature ne contient pas de valeur adaptée (ex. : une essence non renseignée) : le champ reste alors vide, sauf s'il est obligatoire (`MISSING_VALUE`).
+
+## Types de site
+
+Le champ « Type(s) de site » (`types_site`) peut être renseigné depuis le fichier, avec un ou plusieurs types de site par cellule (séparés par une virgule). Les types de site sont des nomenclatures `TYPE_SITE` : les valeurs du fichier sont mises en correspondance avec les types de site lors de l'étape de correspondance des nomenclatures. Seuls les types de site associés au sous-module sont acceptés.
+
+Les champs définis dans la configuration d'un type de site ne sont obligatoires que pour les sites de ce type : par exemple, un champ obligatoire du type de site « Arbres à loges » n'est demandé que pour les sites de type « Arbres à loges ».
+
+## Champs taxonomiques
+
+Un champ de type `taxonomy` est vérifié à partir de sa propre liste de taxons (propriété `id_list`) si elle est définie, sinon à partir de la liste de taxons du sous-module.
+
+## Import dans des entités existantes
+
+Il est possible d'importer des visites et/ou des observations dans des sites et/ou visites déjà présents en base : il suffit de renseigner l'UUID de l'entité parente existante (ex. : colonne `uuid_base_site` pour des visites, `uuid_base_visit` pour des observations). Les lignes faisant référence à une entité déjà existante ne la recréent pas (avertissement `SKIP_EXISTING_UUID`), même si les autres champs de cette entité ne sont pas renseignés.
+
+Si vous souhaitez importer des données dans une entité précise, un bouton "Importer" se trouve dans la fiche détail de chaque site et de chaque visite.
 
 ## Comment importer les données ?
 

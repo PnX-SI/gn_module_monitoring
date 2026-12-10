@@ -362,6 +362,14 @@ export class MonitoringModuleDetailComponent extends MonitoringGeomComponent imp
   getdataTableIndex(objetType: string) {
     return this.dataTableConfig.findIndex((element) => element['objectType'] == objetType);
   }
+  getDefautFilterFor(objetType: string) {
+    // Récupération des filtres par défaut des entités
+    const dataTableSiteIndex = this.getdataTableIndex(objetType);
+    if (this.dataTableConfig[dataTableSiteIndex]) {
+      return this.dataTableConfig[dataTableSiteIndex]['defaultFilters'] || {};
+    }
+    return {};
+  }
 
   updateActiveTab($event) {
     this.activetabIndex = this.getdataTableIndex($event);
@@ -369,18 +377,25 @@ export class MonitoringModuleDetailComponent extends MonitoringGeomComponent imp
       this.currentRoute = 'site';
       this._location.go(`/monitorings/object/${this.moduleCode}/site`);
       this._geojsonService.removeFeatureGroup(this._geojsonService.sitesGroupFeatureGroup);
-      this.currentPermission.site.R > 0 ? this.getGeometriesSite() : null;
+      this.currentPermission.site.R > 0
+        ? this.getGeometriesSite(this.getDefautFilterFor('site'))
+        : null;
     } else if ($event == 'individual') {
       this.currentRoute = 'individual';
       this._location.go(`/monitorings/object/${this.moduleCode}/individual`);
       this._geojsonService.removeFeatureGroup(this._geojsonService.sitesGroupFeatureGroup);
-      this.currentPermission.site.R > 0 ? this.getGeometriesSite() : null;
+      this.currentPermission.site.R > 0
+        ? this.getGeometriesSite(this.getDefautFilterFor('site'))
+        : null;
     } else {
       this.currentRoute = 'sites_group';
       this._location.go(`/monitorings/object/${this.moduleCode}/sites_group`);
       this._geojsonService.removeFeatureGroup(this._geojsonService.sitesFeatureGroup);
       this.currentPermission.sites_group.R > 0
-        ? this._geojsonService.getSitesGroupsGeometries(this.onEachFeatureSiteGroups())
+        ? this._geojsonService.getSitesGroupsGeometries(
+            this.onEachFeatureSiteGroups(),
+            this.getDefautFilterFor('sites_group')
+          )
         : null;
     }
   }

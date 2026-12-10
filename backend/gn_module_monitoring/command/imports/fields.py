@@ -1,5 +1,7 @@
-from sqlalchemy import delete, select
+import click
+from sqlalchemy import Integer, delete, exists, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from pypnnomenclature.models import BibNomenclaturesTypes
 
 
 from geonature.utils.env import DB
@@ -7,14 +9,19 @@ from geonature.core.imports.models import (
     BibFields,
     BibThemes,
 )
+from geonature.core.imports.utils import get_not_nullable_columns
 from utils_flask_sqla.utils import strtobool
 
 from gn_module_monitoring.command.imports.constant import (
+    get_core_models,
+    ENTITIES_NOT_AVAILABLE,
+    IMPORT_FILLED_COLUMNS,
     ID_FIELD_NAME,
     TYPE_WIDGET,
     INT_TYPE_UTILS,
     OTHER_TYPE_UTILS,
     MULTI_TYPE_WIDGET,
+    REQUIRED_FOR_TYPES_SITE_KEY,
 )
 
 
@@ -101,10 +108,15 @@ def determine_field_type(field_data: dict) -> str:
         - multi_select: bool, optionnel
             Drapeau alternatif pour valeurs multiples (défaut: False)
 
+        - values: list, optionnel
+            Valeurs possibles d'un widget `datalist` (valeurs simples ou objets
+            ``{"label": ..., "value": ...}``) : le type est alors déduit de ces valeurs (voir
+            ``values_field_type``).
+
     Returns
     -------
     str
-        Type SQL du champ en majuscules ('VARCHAR', 'INTEGER', etc.)
+        Type SQL du champ en minuscules ('varchar', 'integer', 'integer[]', etc.)
     """
     type_widget = field_data.get("type_widget", "text")
     type_util = field_data.get("type_util")
@@ -120,6 +132,9 @@ def determine_field_type(field_data: dict) -> str:
         field_type = "integer"
     elif type_util in OTHER_TYPE_UTILS:
         field_type = type_util
+    # Datalist avec une liste de valeurs (sans API) : type déduit des valeurs
+    elif type_widget == "datalist" and field_data.get("values"):
+        field_type = values_field_type(field_data["values"], multiple)
     # Sinon, on utilise le type définit par le widget
     elif type_widget in TYPE_WIDGET:
         field_type = TYPE_WIDGET[type_widget]
@@ -129,6 +144,202 @@ def determine_field_type(field_data: dict) -> str:
         return field_type + "[]"
 
     return field_type
+
+
+def values_field_type(values: list, multiple: bool = False) -> str:
+    """
+    Déduit le type SQL d'un champ à partir de sa liste de valeurs possibles (propriété `values`
+    d'un widget `datalist`), les valeurs étant enregistrées telles quelles par le formulaire.
+
+    Parameters
+    ----------
+    values : list
+        Valeurs possibles : valeurs simples (``["Absence", "Présence"]``) ou objets
+        ``{"label": ..., "value": ...}``.
+    multiple : bool, optional
+        Si le champ permet plusieurs valeurs (seuls les tableaux d'entiers et de textes sont
+        gérés par l'import), par défaut False.
+
+    Returns
+    -------
+    str
+        - ``"integer"`` si toutes les valeurs sont des entiers (ex. ``[1, 2]``) ;
+        - ``"number"`` si ce sont des nombres dont au moins un décimal (ex. ``[0.25, 4]``),
+          ou ``"varchar"`` pour un champ multiple ;
+        - ``"varchar"`` sinon (ex. ``["N", "S"]``, ``["1", "2"]``).
+    """
+    raw_values = [v.get("value") if isinstance(v, dict) else v for v in values]
+    raw_values = [v for v in raw_values if v is not None]
+    # bool est une sous-classe de int : un booléen n'est pas un entier ici
+    if raw_values and all(isinstance(v, int) and not isinstance(v, bool) for v in raw_values):
+        return "integer"
+    if (
+        raw_values
+        and not multiple
+        and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in raw_values)
+    ):
+        return "number"
+    return "varchar"
+
+
+def get_core_column_field_type(entity_code: str, field_name: str, field_type: str) -> str:
+    """
+    Get the SQL type of a field which is a column of the core table of its entity.
+
+    Parameters
+    ----------
+    entity_code : str
+        Code of the entity (site, visit, observation).
+    field_name : str
+        Name of the field in the protocol configuration (e.g. ``id_individual``).
+    field_type : str
+        SQL type determined from the widget (see ``determine_field_type``).
+
+    Returns
+    -------
+    str
+        ``"integer"`` when the field is an integer column of the core table (e.g.
+        ``t_observations.id_individual``) but its widget gives a text type, so that the transient
+        column matches the destination column. ``field_type`` otherwise.
+    """
+    model = get_core_models().get(entity_code)
+    if (
+        model is None
+        or entity_code in ENTITIES_NOT_AVAILABLE
+        or field_type not in ("text", "varchar")
+    ):
+        return field_type
+    column = model.__table__.columns.get(field_name)
+    if column is not None and isinstance(column.type, Integer):
+        return "integer"
+    return field_type
+
+
+def is_not_nullable_core_column(entity_code: str, field_name: str) -> bool:
+    """
+    Tell whether a field is a column of the core table of its entity which can not be NULL.
+
+    Parameters
+    ----------
+    entity_code : str
+        Code of the entity (site, visit, observation).
+    field_name : str
+        Name of the field in the protocol configuration (e.g. ``cd_nom``).
+
+    Returns
+    -------
+    bool
+        True for a NOT NULL column without default value (see ``get_not_nullable_columns``) which
+        is not filled by the import itself (``IMPORT_FILLED_COLUMNS``), e.g.
+        ``t_observations.cd_nom``, ``t_base_sites.base_site_name``.
+    """
+    model = get_core_models().get(entity_code)
+    if (
+        model is None
+        or entity_code in ENTITIES_NOT_AVAILABLE
+        or field_name in IMPORT_FILLED_COLUMNS
+    ):
+        return False
+    return field_name in get_not_nullable_columns(model.__table__)
+
+
+NOMENCLATURE_API_PREFIX = "nomenclatures/nomenclature/"
+
+
+def get_bool(value, default=False):
+    """
+    Read a boolean from a configuration property.
+
+    Parameters
+    ----------
+    value : Any
+        The property value: a boolean, or a string (e.g. "true", "no", or a Javascript
+        expression).
+    default : bool, optional
+        Value returned when ``value`` cannot be read as a boolean, by default False.
+
+    Returns
+    -------
+    bool
+        The boolean value.
+    """
+    if isinstance(value, bool):
+        return value
+    elif isinstance(value, str):
+        try:
+            return strtobool(value)
+        except ValueError:
+            return default
+    return default
+
+
+def is_js_expression(value) -> bool:
+    """
+    Tell whether a configuration property is a Javascript expression (frontend control).
+
+    Parameters
+    ----------
+    value : Any
+        The property value, e.g. of `hidden` or `required`.
+
+    Returns
+    -------
+    bool
+        True if ``value`` is a string that cannot be read as a boolean, e.g.
+        ``"({value}) => value.id_nomenclature_x == 3"``.
+    """
+    if not isinstance(value, str):
+        return False
+    try:
+        strtobool(value)
+        return False
+    except ValueError:
+        return True
+
+
+def get_nomenclature_mnemonique(field_data: dict):
+    """
+    Get the nomenclature type mnemonique of a field.
+
+    Parameters
+    ----------
+    field_data : dict
+        Configuration of the field.
+
+    Returns
+    -------
+    str or None
+        The nomenclature type mnemonique, or None if the field is not a nomenclature field.
+
+    Notes
+    -----
+    The mnemonique may be given by (in this order):
+
+    - `code_nomenclature_type` (nomenclature widget);
+    - `value.code_nomenclature_type` (default value);
+    - `type_util` = "types_site" (site types are TYPE_SITE nomenclatures);
+    - `api` = "nomenclatures/nomenclature/<MNEMONIQUE>" with `type_util` = "nomenclature"
+      (datalist widget, deprecated: will be removed in a future release).
+    """
+    if "code_nomenclature_type" in field_data:
+        return field_data["code_nomenclature_type"]
+    value = field_data.get("value")
+    if isinstance(value, dict) and "code_nomenclature_type" in value:
+        return value["code_nomenclature_type"]
+    if field_data.get("type_util") == "types_site":
+        return "TYPE_SITE"
+    # DEPRECATED: nomenclature datalist widgets (mnemonique read from the `api` URL) are only
+    # supported for backward compatibility and will be removed in a future release. Use the
+    # `nomenclature` widget with `code_nomenclature_type` instead.
+    api = field_data.get("api")
+    if (
+        field_data.get("type_util") == "nomenclature"
+        and isinstance(api, str)
+        and api.strip("/").startswith(NOMENCLATURE_API_PREFIX)
+    ):
+        mnemonique = api.strip("/")[len(NOMENCLATURE_API_PREFIX) :].split("?")[0].split("/")[0]
+        return mnemonique or None
+    return None
 
 
 def get_field_name(entity_code, field_name):
@@ -149,42 +360,50 @@ def monitoring_field_to_bib_field(
     """
     Crée un dictionnaire représentant un champ (field) à insérer dans bib_fields.
     """
-    if "code_nomenclature_type" in field_data:
-        mnemonique = field_data["code_nomenclature_type"]
-    elif (
-        "value" in field_data
-        and isinstance(field_data["value"], dict)
-        and "code_nomenclature_type" in field_data["value"]
+    mnemonique = get_nomenclature_mnemonique(field_data)
+    if mnemonique is not None and not DB.session.scalar(
+        exists().where(BibNomenclaturesTypes.mnemonique == mnemonique).select()
     ):
-        mnemonique = field_data["value"]["code_nomenclature_type"]
-    else:
+        # bib_fields.mnemonique is a foreign key to bib_nomenclatures_types
+        click.secho(
+            f"Le champ {entity_code}.{field_name} fait référence à un type de nomenclature "
+            f"inexistant ({mnemonique}) : il ne sera pas traité comme une nomenclature lors "
+            "de l'import (vérifiez code_nomenclature_type, l'api du champ ou nomenclature.json)",
+            fg="yellow",
+        )
         mnemonique = None
 
-    def get_bool(value, default=False):
-        if isinstance(value, bool):
-            return value
-        elif isinstance(value, str):
-            try:
-                return strtobool(value)
-            except ValueError:
-                return default
-        return default
+    # Both hidden and required may be a Javascript expression (frontend control).
+    # Such expressions cannot be evaluated server side (future development), hence:
+    #  - a field with a JS `hidden` expression is displayed (it may be shown to the user)
+    #  - a field with a JS `required` or `hidden` expression is never mandatory, since we
+    #    cannot know whether the condition applies to a given row.
+    hidden_is_js = is_js_expression(field_data.get("hidden"))
+    required_is_js = is_js_expression(field_data.get("required"))
 
-    # both hidden and required may be a Javascript expression,
-    # if the value is a string we try to convert it to a boolean, if not, we take a default value
+    hidden_value = get_bool(field_data.get("hidden", False), False)
+    required_value = get_bool(field_data.get("required", False), False)
 
-    hidden_value = get_bool(
-        field_data.get("hidden", False), False
-    )  # If a field is potentially hidden, the default value is false to not hide it if the expression cannot be evaluated
+    # if a field is (or may be) hidden, it is not required since the user may not fill it
+    required_value = (
+        required_value and not hidden_value and not hidden_is_js and not required_is_js
+    )
 
-    required_value = get_bool(
-        field_data.get("required", False), False
-    )  # If a field is potentially required but has a non-boolean value (e.g. Javascript expression), the field is not mandatory
+    # A column of the core table which can not be NULL (e.g. t_observations.cd_nom) must be
+    # filled, unless a default value is given (hidden fields): otherwise the insertion fails.
+    if is_not_nullable_core_column(entity_code, field_name) and field_data.get("value") is None:
+        required_value = True
 
-    # if a field is hidden, we consider that it is not required since the user cannot fill it
-    required_value = required_value and not hidden_value
+    # Fields defined in a type site configuration only apply to sites of these types:
+    # they are checked by a dedicated check (see check_types_site_required_fields)
+    # instead of being mandatory for every site.
+    required_for_types_site = bool(field_data.get("id_types_site")) and required_value
+    if required_for_types_site:
+        required_value = False
 
-    determined_type_field = determine_field_type(field_data)
+    determined_type_field = get_core_column_field_type(
+        entity_code, field_name, determine_field_type(field_data)
+    )
 
     name_field = field_name
     parent_id_field_name = parent_data.get("id_field_name") if parent_data else None
@@ -197,6 +416,8 @@ def monitoring_field_to_bib_field(
         for k, v in field_data.items()
         if k not in ["required", "hidden", "type_widget", "attribut_label"]
     }
+    if required_for_types_site:
+        type_field_params[REQUIRED_FOR_TYPES_SITE_KEY] = True
 
     return {
         "name_field": name_field,

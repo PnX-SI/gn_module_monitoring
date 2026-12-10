@@ -11,7 +11,7 @@ from pypnusershub.db.models import User
 from pypn_habref_api.models import Habref
 from geonature.core.gn_meta.models import TDatasets
 from ref_geo.models import LAreas
-from sqlalchemy import Unicode, and_, false, func, or_, select, true, Integer
+from sqlalchemy import Unicode, and_, false, func, or_, select, true, Integer, nulls_last
 from sqlalchemy.orm import aliased, class_mapper
 from sqlalchemy.sql.expression import Select, BinaryExpression
 from sqlalchemy.types import DateTime
@@ -59,14 +59,6 @@ class GnMonitoringGenericFilter:
 
         and_query = and_(*and_list)
         return query.where(and_query)
-
-    @classmethod
-    def sort(cls, query: Select, label: str, direction: str):
-        order_by = getattr(cls, label)
-        if direction == "desc":
-            order_by = order_by.desc()
-
-        return query.order_by(order_by)
 
     @classmethod
     def _get_cruved_scope(cls, module_code=None, object_code=None, user=None):
@@ -307,22 +299,12 @@ class VisitQuery(GnMonitoringGenericFilter):
                 query = query.filter(join_dataset.dataset_name.ilike(f"%{value}%"))
             else:
                 query = query.filter(cls.id_dataset == value)
-
-        query = super().filter_by_params(query, params)
-
-        return query
-
-    @classmethod
-    def filter_by_params(cls, query: Select, params: MultiDict = None, **kwargs):
-        if "id_dataset" in params:
-            value = params.pop("id_dataset")
+        if "observers" in params:
+            value = params.pop("observers")
             if not value.isdigit():
-                join_dataset = aliased(TDatasets)
-                query = query.join(join_dataset, cls.dataset)
-                query = query.filter(join_dataset.dataset_name.ilike(f"%{value}%"))
-            else:
-                query = query.filter(cls.id_dataset == value)
-
+                join_observers = aliased(User)
+                query = query.join(join_observers, cls.observers)
+                query = query.filter(join_observers.nom_complet.ilike(f"%{value}%"))
         query = super().filter_by_params(query, params)
 
         return query
