@@ -15,6 +15,7 @@ from pypnusershub.db.models import User
 from gn_module_monitoring.config.repositories import get_config
 from gn_module_monitoring.config.utils import get_specific_properties
 from gn_module_monitoring.constants import ObjectType
+from gn_module_monitoring.monitoring.object_utils import process_synthese_object
 from gn_module_monitoring.blueprint import blueprint_api
 from gn_module_monitoring.monitoring.models import (
     TMonitoringVisits,
@@ -178,6 +179,13 @@ def create_or_update_visit(post_data: dict, module_code: str = "generic"):
         raise e
     db.session.add(visit)
     db.session.commit()
+
+    process_synthese_object(
+        module_code,
+        ObjectType.VISIT,
+        getattr(visit, config[ObjectType.VISIT]["id_field_name"]),
+        config,
+    )
 
     schema = add_specific_attributes(MonitoringVisitsSchema, ObjectType.VISIT, module_code)
     return schema().dump(visit)
