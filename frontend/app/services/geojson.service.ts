@@ -56,6 +56,9 @@ const selectedSiteStyle = {
 const NAME_LAYER_SITE: string = 'Sites';
 const NAME_LAYER_GRP_SITE: string = 'Groupe de sites';
 
+// Nom du groupe regroupant les couches monitoring dans le sélecteur de couches (arbre)
+const LAYER_CONTROL_GROUP = 'Monitoring';
+
 export type DisplayMode = 'main' | 'info' | 'info_zoom';
 
 interface LayerModeConfig {
@@ -98,8 +101,8 @@ export class GeoJSONService {
     sitesGroupstyle?,
     sitesStyle?
   ) {
-    const cfgGroup = this.resolveMode(mode, NAME_LAYER_GRP_SITE);
-    const cfgSite = this.resolveMode(mode, NAME_LAYER_SITE);
+    const cfgGroup = this.resolveMode(mode, NAME_LAYER_GRP_SITE, this.sitesGroupFeatureGroup);
+    const cfgSite = this.resolveMode(mode, NAME_LAYER_SITE, this.sitesFeatureGroup);
 
     const effectiveGroupStyle =
       sitesGroupstyle ??
@@ -140,7 +143,7 @@ export class GeoJSONService {
     mode: DisplayMode = 'main',
     style?
   ) {
-    const cfg = this.resolveMode(mode, NAME_LAYER_GRP_SITE);
+    const cfg = this.resolveMode(mode, NAME_LAYER_GRP_SITE, this.sitesGroupFeatureGroup);
     const effectiveStyle =
       style ??
       (mode === 'info' || mode === 'info_zoom' ? defaultSiteGroupStyleInfo : defaultSiteGroupStyle);
@@ -169,7 +172,7 @@ export class GeoJSONService {
     mode: DisplayMode = 'main',
     style?
   ) {
-    const cfg = this.resolveMode(mode, NAME_LAYER_SITE);
+    const cfg = this.resolveMode(mode, NAME_LAYER_SITE, this.sitesFeatureGroup);
     const effectiveStyle =
       style ?? (mode === 'info' || mode === 'info_zoom' ? defaultSiteStyleInfo : undefined);
 
@@ -211,7 +214,7 @@ export class GeoJSONService {
       style
     );
     if (layerName) {
-      this._mapService.layerControl.addOverlay(featureGroup, layerName);
+      this.addToLayerControl(featureGroup, layerName);
     }
     if (zoom) {
       map.fitBounds(featureGroup.getBounds());
@@ -240,10 +243,66 @@ export class GeoJSONService {
     this.setMapData(geom, () => {}, null);
   }
 
+  /**
+   * Ajoute un overlay au contrôle de couches.
+   * GeoNature avec contrôle en arbre (leaflet.control.layers.tree) : addOverlay() y est
+   * désactivé -> on insère la couche dans le groupe "Monitoring" de MapService.overlayTreeRef
+   * puis on recharge l'arbre via setOverlayTree().
+   * GeoNature 2.18 : L.Control.Layers classique, pas de groupes -> addOverlay() à plat.
+   */
+  private addToLayerControl(layer: L.Layer, name: string) {
+    const ms: any = this._mapService;
+    const control: any = ms.layerControl;
+    if (!control) return;
+    if (typeof control.setOverlayTree === 'function' && Array.isArray(ms.overlayTreeRef)) {
+      let group = ms.overlayTreeRef.find((n) => n.label === LAYER_CONTROL_GROUP && n.children);
+      if (!group) {
+        group = { label: LAYER_CONTROL_GROUP, selectAllCheckbox: true, children: [] };
+        ms.overlayTreeRef.push(group);
+      }
+      group.children.push({ label: name, layer });
+      control.setOverlayTree(ms.overlayTreeRef);
+    } else {
+      control.addOverlay(layer, name);
+    }
+  }
+
+  /**
+   * Retire un overlay du contrôle de couches (cf. addToLayerControl).
+   * Avec le contrôle en arbre, removeLayer() est désactivé : on retire la feuille de
+   * l'arbre (et le groupe "Monitoring" s'il devient vide) puis on recharge via setOverlayTree().
+   */
+  private removeFromLayerControl(layer: L.Layer) {
+    const ms: any = this._mapService;
+    const control: any = ms.layerControl;
+    if (!control) return;
+    if (typeof control.setOverlayTree === 'function' && Array.isArray(ms.overlayTreeRef)) {
+      let removed = false;
+      const prune = (nodes: any[]): any[] =>
+        nodes
+          .filter((n) => {
+            if (n.layer === layer) {
+              removed = true;
+              return false;
+            }
+            return true;
+          })
+          .map((n) => (n.children ? { ...n, children: prune(n.children) } : n))
+          .filter((n) => !(n.label === LAYER_CONTROL_GROUP && n.children?.length === 0));
+      const tree = prune(ms.overlayTreeRef);
+      if (removed) {
+        ms.overlayTreeRef = tree;
+        control.setOverlayTree(tree);
+      }
+    } else {
+      control.removeLayer(layer);
+    }
+  }
+
   removeFeatureGroup(feature: L.FeatureGroup) {
     if (feature && this._mapService.map?.hasLayer(feature)) {
       this._mapService.map.removeLayer(feature);
-      this._mapService.layerControl.removeLayer(feature);
+      this.removeFromLayerControl(feature);
     }
   }
 
@@ -317,7 +376,6 @@ export class GeoJSONService {
     });
     for (const featureGroup of listFeatureGroup) {
       this.removeFeatureGroup(featureGroup);
-      this._mapService.layerControl.removeLayer(featureGroup);
     }
   }
 
@@ -333,7 +391,11 @@ export class GeoJSONService {
    * @returns Un objet LayerModeConfig décrivant le comportement attendu
    */
 
-  private resolveMode(mode: DisplayMode, layerName: string): LayerModeConfig {
+  private resolveMode(
+    mode: DisplayMode,
+    layerName: string,
+    existing?: L.FeatureGroup
+  ): LayerModeConfig {
     // Modes "info" :
     // - "info"      : Affichage dans le layer Control pas de zoom automatique
     // - "info_zoom" : Affichage dans le layer Control zoom forcé sur l'entité cliquée
@@ -342,7 +404,7 @@ export class GeoJSONService {
       return {
         layerName: layerName,
         zoom: mode === 'info_zoom',
-        clearExisting: this.testLayerControlExists(layerName), // test si le layer est déjà présent dans Layercontrol
+        clearExisting: !!existing && !!this._mapService.map?.hasLayer(existing), // le layer précédent est encore sur la carte
       };
     }
     return {
@@ -350,21 +412,5 @@ export class GeoJSONService {
       zoom: true,
       clearExisting: true, // en "main", on nettoye les données à chaque appel
     };
-  }
-
-  /**
-   * Vérifie si un layer  (défini par son nom)  existe déjà
-   * dans le LayerControl de la carte.
-   *
-   * @param layerName - Nom du layer à rechercher
-   * @returns true si un overlay du LayerControl possède ce nom, sinon false
-   */
-  private testLayerControlExists(layerName: string): boolean {
-    const layers = this._mapService.layerControl?.['_layers'] ?? [];
-    const overlayNames = new Set(layers.filter((o: any) => o?.overlay).map((o: any) => o?.name));
-    if (overlayNames.has(layerName)) {
-      return true;
-    }
-    return false;
   }
 }
