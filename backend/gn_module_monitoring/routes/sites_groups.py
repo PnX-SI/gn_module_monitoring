@@ -16,6 +16,7 @@ from gn_module_monitoring import MODULE_CODE
 from gn_module_monitoring.constants import ObjectType
 from gn_module_monitoring.blueprint import blueprint, blueprint_api
 from gn_module_monitoring.config.repositories import get_config
+from gn_module_monitoring.monitoring.object_utils import process_synthese_object
 from gn_module_monitoring.monitoring.models import (
     TMonitoringSites,
     TMonitoringSitesGroups,
@@ -235,4 +236,12 @@ def create_or_update_site_group(post_data: dict, module_code: str = "generic"):
 
     db.session.add(sites_group)
     db.session.commit()
+
+    process_synthese_object(
+        module_code,
+        ObjectType.SITES_GROUP,
+        getattr(sites_group, config[ObjectType.SITES_GROUP]["id_field_name"]),
+        config,
+    )
+
     return MonitoringSitesGroupsSchema().dump(sites_group)

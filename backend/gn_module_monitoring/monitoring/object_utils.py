@@ -110,6 +110,44 @@ def get_breadcrumbs(module_code, object_type, id, config, params):
     return get_breadcrumbs(module_code, parent_type, parent_id, config, params) + breadcrumbs
 
 
+def process_synthese_object(module_code, object_type, object_id, config, limit=1000):
+    """
+    Synchronise la synthèse pour un seul objet (groupe de sites, site, visite ou observation)
+    nouvellement créé ou modifié, via gn_monitoring.v_synthese_<module_code>.
+    Renvoie True si la synchronisation a été faite.
+    """
+    if not config.get("synthese"):
+        return
+
+    id_field_name = config[object_type]["id_field_name"]
+    table_name = f"v_synthese_{module_code.lower()}"
+
+    # Test de l'existence de la colonne de synchronisation sur la vue synthese
+    column_exist = DB.session.execute(
+        text("""
+            SELECT count(*)
+            FROM information_schema.columns
+            WHERE   table_schema=:table_schema
+                AND table_name=:table_name
+                AND column_name=:column_name;
+            """),
+        params={
+            "table_schema": "gn_monitoring",
+            "table_name": table_name,
+            "column_name": id_field_name,
+        },
+    ).scalar_one()
+
+    if column_exist == 0:
+        log.error(
+            f"Monitoring - Synchronisation synthèse : Column {id_field_name} does not exist on view {table_name}"
+        )
+        return
+
+    import_from_table("gn_monitoring", table_name, id_field_name, object_id, limit)
+    return True
+
+
 def process_synthese(module_code, config, limit=1000):
     """
     Synchronise la synthèse avec la vue gn_monitoring.v_synthese_<module_code> pour tout le module.
