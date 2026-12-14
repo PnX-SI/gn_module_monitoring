@@ -383,6 +383,7 @@ export function createTranslateLoader(http: HttpClient, config: cs) {
     ConfigServiceG,
     ModuleConfiguredGuard,
     ModulePermissionGuard,
+    ModuleConfigResolver,
   ],
   bootstrap: [ModulesComponent],
   schemas: [
