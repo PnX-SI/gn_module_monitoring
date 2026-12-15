@@ -1,7 +1,7 @@
 """[import] populate cor import dataset
 
 Revision ID: 7f3e1a254d16
-Revises: 461b82ee737a
+Revises: b5e7d9f1a2c3
 Create Date: 2026-15-05 09:14:48.084725
 
 """
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = "7f3e1a254d16"
-down_revision = "461b82ee737a"
+down_revision = "b5e7d9f1a2c3"
 branch_labels = None
 depends_on = ("ed1de98c65aa",)
 
