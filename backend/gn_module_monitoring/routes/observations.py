@@ -7,6 +7,7 @@ from gn_module_monitoring.blueprint import blueprint_api
 
 from gn_module_monitoring.config.repositories import get_config
 from gn_module_monitoring.config.utils import get_specific_properties
+from gn_module_monitoring.monitoring.object_utils import process_synthese_object
 from gn_module_monitoring.monitoring.models import (
     TMonitoringModules,
     TMonitoringObservations,
@@ -182,6 +183,13 @@ def create_or_update_observation(post_data: dict, module_code: str = "generic"):
 
     db.session.add(observation)
     db.session.commit()
+
+    process_synthese_object(
+        module_code,
+        ObjectType.OBSERVATION,
+        getattr(observation, config[ObjectType.OBSERVATION]["id_field_name"]),
+        config,
+    )
 
     schema = add_specific_attributes(
         MonitoringObservationsSchema, ObjectType.OBSERVATION, module_code
