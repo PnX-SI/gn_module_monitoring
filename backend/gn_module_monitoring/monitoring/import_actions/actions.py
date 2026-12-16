@@ -10,6 +10,7 @@ from gn_module_monitoring.monitoring.models import (
     TMonitoringVisits,
 )
 import sqlalchemy as sa
+from sqlalchemy.inspection import inspect
 from sqlalchemy.orm import aliased, joinedload
 from geonature.core.imports.actions import ImportActions, ImportStatisticsLabels
 from geonature.core.imports.checks.sql.core import check_orphan_rows, init_rows_validity
@@ -21,6 +22,7 @@ from geonature.core.gn_monitoring.models import CorVisitObserver
 from geonature.utils.env import db
 
 from flask import current_app
+from werkzeug.exceptions import Conflict
 
 import typing
 
@@ -468,6 +470,66 @@ class MonitoringImportActions(ImportActions):
                 statistics_0_keys.append(key)
         for key in statistics_0_keys:
             imprt.statistics.pop(key)
+
+    @staticmethod
+    def remove_data_from_destination(imprt: TImports) -> None:
+        """
+        Same as ImportActions.remove_data_from_destination, except for the
+        sites_group -> site relationship: t_base_sites has no foreign key to
+        t_sites_groups (the real link is on gn_monitoring.t_site_complements,
+        TMonitoringSites), so the generic FK-based join from core raises
+        NoForeignKeysError for this one entity pair.
+        """
+        entities = db.session.scalars(
+            sa.select(Entity)
+            .where(Entity.destination == imprt.destination)
+            .order_by(sa.desc(Entity.order))
+        ).all()
+        for entity in entities:
+            parent_table = entity.get_destination_table()
+            if entity.childs:
+                for child in entity.childs:
+                    child_table = child.get_destination_table()
+                    (parent_pk,) = inspect(parent_table).primary_key.columns
+                    (child_pk,) = inspect(child_table).primary_key.columns
+                    if entity.code == "sites_group" and child.code == "site":
+                        complements_table = TMonitoringSites.__table__
+                        join_clause = parent_table.join(
+                            complements_table,
+                            parent_table.c.id_sites_group
+                            == complements_table.c.id_sites_group,
+                        ).join(
+                            child_table,
+                            complements_table.c.id_base_site == child_table.c.id_base_site,
+                        )
+                    else:
+                        join_clause = parent_table.join(child_table)
+                    # Looking for parent rows belonging to this import with child rows
+                    # not belonging to this import.
+                    # We use is_distinct_from to match rows with NULL id_import.
+                    query = (
+                        sa.select(parent_pk, sa.func.array_agg(child_pk))
+                        .select_from(join_clause)
+                        .where(
+                            parent_table.c.id_import == imprt.id_import,
+                            child_table.c.id_import.is_distinct_from(imprt.id_import),
+                        )
+                        .group_by(parent_pk)
+                    )
+                    orphans = db.session.execute(query).fetchall()
+                    if orphans:
+                        description = "L’import ne peut pas être supprimé car cela provoquerai la suppression de données ne provenant pas de cet import :"
+                        description += "<ul>"
+                        for id_parent, ids_child in orphans:
+                            description += (
+                                f"<li>{entity.label} {id_parent} : "
+                                f"{child.label}s {*ids_child, }</li>"
+                            )
+                        description += "</ul>"
+                        raise Conflict(description)
+            db.session.execute(
+                sa.delete(parent_table).where(parent_table.c.id_import == imprt.id_import)
+            )
 
     @staticmethod
     def report_plot(imprt: TImports):
