@@ -57,7 +57,17 @@
         },
         "Actions" : {
             "Done" : " effectuée",
-            "Deleted" : "Suppression"
+            "Deleted" : "Suppression",
+            "Create": "Créer {{ object_type }}",
+            "Delete": "Supprimer {{ object_type }}",
+            "Update": "Editer {{ object_type }}"
+        },
+        "FunctionalPermission" : {
+            "ClosedAcquisitionFrame" : "Cadre d'acquisition fermé",
+            "InactiveSite" : "Site inactif",
+            "HasChildren" : "L'objet possède des enfants",
+            "CannotBeModified" : "Cet type d'objet ne peut pas subir de modifications",
+            "DefaultValue" : "Raison inconnue"
         }
     }
 }
