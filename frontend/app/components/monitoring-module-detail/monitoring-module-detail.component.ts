@@ -99,6 +99,12 @@ export class MonitoringModuleDetailComponent extends MonitoringGeomComponent imp
 
   initData() {
     this._Activatedroute.data.subscribe(({ data }) => {
+      // This component can be reused by the router across module switches (ngOnInit
+      // does not re-run), so moduleCode/config must be resynced on every route data
+      // emission, not only on initialization.
+      this.moduleCode = this._configServiceG.moduleCode();
+      this.moduleConfig = this._configServiceG.config();
+
       let currentData;
       switch (data.route) {
         case ObjectType.site:

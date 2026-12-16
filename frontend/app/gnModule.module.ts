@@ -380,6 +380,10 @@ export function createTranslateLoader(http: HttpClient, config: cs) {
     PermissionService,
     Popup,
     ModuleService,
+    ConfigServiceG,
+    ModuleConfiguredGuard,
+    ModulePermissionGuard,
+    ModuleConfigResolver,
   ],
   bootstrap: [ModulesComponent],
   schemas: [
