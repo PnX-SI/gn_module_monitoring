@@ -80,7 +80,7 @@ def observation_data(sites, datasets, module_test_synthese, users):
 
 
 @pytest.mark.usefixtures("client_class", "observation_data")
-class TestObservations:
+class TestSynthesePostPatchRoute:
     def test_post_observation(self, observation_data, sites, users):
         set_logged_user_cookie(self.client, users["admin_user"])
         visit = observation_data[0].visit
