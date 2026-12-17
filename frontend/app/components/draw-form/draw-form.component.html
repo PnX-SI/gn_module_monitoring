@@ -5,15 +5,17 @@
   [geojson]="geojson"
   [bZoomOnPoint]="bZoomOnPoint"
   [zoomLevelOnPoint]="zoomLevelOnPoint"
-  [bEnable]="bEdit"
+  [bEnable]="formReady"
 >
-  <pnx-gps (markerChanged)="bindGeojsonForm($event)" *ngIf="bEdit"> </pnx-gps>
+  <pnx-gps
+    (markerChanged)="bindGeojsonForm($event)"
+    *ngIf="formReady"
+  ></pnx-gps>
 
   <pnx-leaflet-filelayer
     [editMode]="true"
     (onGeomChange)="bindGeojsonForm($event)"
     [style]="{ color: 'green', opacity: 0.1 }"
-    *ngIf="bEdit"
-  >
-  </pnx-leaflet-filelayer>
+    *ngIf="formReady"
+  ></pnx-leaflet-filelayer>
 </pnx-leaflet-draw>
