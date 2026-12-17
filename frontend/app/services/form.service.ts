@@ -23,8 +23,8 @@ export class FormService {
   currentEditMode = this.currentEdit.asObservable();
 
   // Observable qui contient le mode édition courant (true/false)
-  private currentFormState = new BehaviorSubject<boolean>(false);
-  currentFormStateMode = this.currentFormState.asObservable();
+  private currentFormReady = new BehaviorSubject<boolean>(false);
+  currentFormReadyMode = this.currentFormReady.asObservable();
 
   constructor(
     private _formBuilder: FormBuilder,
@@ -38,12 +38,12 @@ export class FormService {
 
   changeCurrentEditMode(editMode: boolean) {
     if (editMode == false) {
-      this.changeCurrentFormState(false);
+      this.changeCurrentFormReady(false);
     }
     this.currentEdit.next(editMode);
   }
-  changeCurrentFormState(formState: boolean) {
-    this.currentFormState.next(formState);
+  changeCurrentFormReady(formState: boolean) {
+    this.currentFormReady.next(formState);
   }
 
   toForm(elem, val): Observable<any> {

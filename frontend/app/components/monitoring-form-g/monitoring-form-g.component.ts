@@ -103,7 +103,7 @@ export class MonitoringFormGComponent implements OnInit, AfterViewInit {
       next: (formValue) => {
         this.form.patchValue(formValue);
         this.initialFormValue = this.form.value;
-        this._formService.changeCurrentFormState(true);
+        this._formService.changeCurrentFormReady(true);
       },
       complete: () => setTimeout(() => (this.formReady = true)),
       error: () => setTimeout(() => (this.formReady = true)),

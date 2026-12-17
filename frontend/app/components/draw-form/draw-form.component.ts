@@ -30,7 +30,7 @@ export class DrawFormComponent implements OnInit {
   public parentFormControl: FormControl;
   /** Type de geomtrie parmi : 'Point', 'Polygon', 'LineString' */
   public geometryType: string[] = [];
-  private currentFormStateModeSubscription: Subscription;
+  private currentFormReadyModeSubscription: Subscription;
   private geometryValueSubscription: Subscription;
   // search bar default to true
 
@@ -40,7 +40,7 @@ export class DrawFormComponent implements OnInit {
   @Input() bZoomOnPoint = true;
   @Input() zoomLevelOnPoint = 8;
 
-  // TODO supprimer input quand monitoring-objet n'est plus utilisé
+  // Indique si le formulaire est finalisé ou non
   formReady: boolean = false;
 
   @Input() geomFromProtocol: boolean = true;
@@ -74,9 +74,9 @@ export class DrawFormComponent implements OnInit {
     // choix du type de geometrie
     this.initDrawConfig();
 
-    this.currentFormStateModeSubscription = this._formService.currentFormStateMode.subscribe(
-      (editMode: boolean) => {
-        this.formReady = editMode;
+    this.currentFormReadyModeSubscription = this._formService.currentFormReadyMode.subscribe(
+      (formReady: boolean) => {
+        this.formReady = formReady;
         if (this.formReady == true) {
           this.initForm();
         }
@@ -154,7 +154,7 @@ export class DrawFormComponent implements OnInit {
     }
   }
   ngOnDestroy() {
-    this.currentFormStateModeSubscription.unsubscribe();
+    this.currentFormReadyModeSubscription.unsubscribe();
     this.geometryValueSubscription?.unsubscribe();
   }
 }
