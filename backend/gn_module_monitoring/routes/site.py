@@ -295,7 +295,8 @@ def patch_site(scope, module_code, _id):
     site = db.get_or_404(TMonitoringSites, _id)
     if not site.has_instance_permission(scope=scope):
         raise Forbidden(f"User {g.current_user} cannot update site {site.id_base_site}")
-    module_code = "generic"
+    if not module_code:
+        module_code = "generic"
     post_data = dict(request.get_json())
     if "id_base_site" not in post_data:
         post_data["id_base_site"] = _id
