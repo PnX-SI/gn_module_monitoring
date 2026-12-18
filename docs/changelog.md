@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## 1.4.1 (unrelease)
+
+Nécessite GeoNature 2.18.1 (ou plus).
+
+**🐛 Corrections**
+
+- Correction de l'édition cartographique des sites et groupes de sites (#826 par @amandine-sahl)
+- Mise à jour de la synthèse lors de la création et l'édition de données (#823, #825 par @NicolasR-Ouidou, @amandine-sahl)
+
+**💻 Développement**
+
+- Répercussion de l'organisation des couches cartographiques sous forme d'arbre (#820 par @bouttier)
+
+**⚠️ Notes de version**
+
+- Nécessite GeoNature 2.18.0 minimum.
+- Du fait de l'absence de synchronisation des données avec la synthèse. Rafraichir les données via la commande suivante :
+  `geonature monitorings synchronize_synthese NOM_MODULE`
+
 ## 1.4.0 (2026-12-03)
 
 Nécessite GeoNature 2.18.0 (ou plus).
