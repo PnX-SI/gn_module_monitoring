@@ -136,6 +136,7 @@ def insert_entities(
             "obs_detail" if entity_code == "observation_detail" else entity_code
         )
         mapping_entity_object_code = {
+            "sites_group": "MONITORINGS_GRP_SITES",
             "site": "MONITORINGS_SITES",
             "visit": "MONITORINGS_VISITES",
             "observation": "MONITORINGS_OBSERVATIONS",
