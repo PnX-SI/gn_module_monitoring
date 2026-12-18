@@ -136,6 +136,7 @@ def insert_entities(
             "obs_detail" if entity_code == "observation_detail" else entity_code
         )
         mapping_entity_object_code = {
+            "sites_group": "MONITORINGS_GRP_SITES",
             "site": "MONITORINGS_SITES",
             "visit": "MONITORINGS_VISITES",
             "observation": "MONITORINGS_OBSERVATIONS",
@@ -261,7 +262,10 @@ def insert_entity_field_relations(
                 max_order += 1
 
         parent_code = entity_hierarchy_map[entity_code]["parent_entity"]
-        if parent_code:
+        # sites_group does not expose its own id/uuid import fields yet (id_sites_group is
+        # explicitly listed in fields.py's ignored_fields), so there is no bib_fields row to
+        # link a child entity to a sites_group parent through import.
+        if parent_code and parent_code != "sites_group":
             get_cor_entity_field(
                 entity_id=entity_id,
                 field_name=entity_hierarchy_map[parent_code]["id_field_name"],
