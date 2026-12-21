@@ -299,6 +299,19 @@ class TestVisits:
             "id_dataset": visits_routes[0].id_dataset,
         }
 
+        site.active = False
+        db.session.flush()
+        r = self.client.post(
+            url_for(
+                "monitorings.api.post_visit",
+                module_code="test",
+            ),
+            json=data,
+        )
+        assert r.status_code == 403
+
+        site.active = True
+        db.session.flush()
         r = self.client.post(
             url_for(
                 "monitorings.api.post_visit",
@@ -319,6 +332,10 @@ class TestVisits:
             "visit_date_min": "2024-02-02",
         }
 
+        site = visit.site
+        site.active = False
+        db.session.flush()
+
         r = self.client.patch(
             url_for(
                 "monitorings.api.patch_visit",
@@ -327,6 +344,34 @@ class TestVisits:
             ),
             json=data,
         )
+        assert r.status_code == 403
+
+        site.active = True
+        visit.dataset.acquisition_framework.opened = False
+        db.session.flush()
+
+        r = self.client.patch(
+            url_for(
+                "monitorings.api.patch_visit",
+                module_code="test",
+                _id=visit.id_base_visit,
+            ),
+            json=data,
+        )
+        assert r.status_code == 403
+
+        visit.dataset.acquisition_framework.opened = True
+        db.session.flush()
+
+        r = self.client.patch(
+            url_for(
+                "monitorings.api.patch_visit",
+                module_code="test",
+                _id=visit.id_base_visit,
+            ),
+            json=data,
+        )
+
         assert r.status_code == 200
         assert r.json["id_base_visit"] == visit.id_base_visit
         assert r.json["visit_date_min"] == data["visit_date_min"]
@@ -349,6 +394,23 @@ class TestVisits:
     def test_delete_visit(self, visits_routes, users):
         set_logged_user_cookie(self.client, users["admin_user"])
         visit = visits_routes[-1]
+
+        site = visit.site
+        site.active = False
+        db.session.flush()
+
+        r = self.client.delete(
+            url_for(
+                "monitorings.api.delete_visit",
+                _id=visit.id_base_visit,
+                module_code="test",
+            )
+        )
+
+        assert r.status_code == 403
+
+        site.active = True
+        db.session.flush()
 
         r = self.client.delete(
             url_for(

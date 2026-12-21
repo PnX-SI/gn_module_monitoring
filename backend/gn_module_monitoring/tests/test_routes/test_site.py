@@ -499,8 +499,8 @@ class TestSite:
         set_logged_user_cookie(self.client, users["admin_user"])
         site = list(sites.values())[0]
         id_base_site = site.id_base_site
-        r = self.client.delete(url_for("monitorings.api.delete_site", _id=id_base_site))
 
+        r = self.client.delete(url_for("monitorings.api.delete_site", _id=id_base_site))
         assert r.json["success"] == "Item is successfully deleted"
         with pytest.raises(Exception) as e:
             db.get_or_404(TMonitoringSites, id_base_site)

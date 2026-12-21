@@ -332,6 +332,19 @@ export class MonitoringDatatableGComponent implements OnInit {
     this.onDetailsRow.emit(row);
   }
 
+  canDoAction(action: 'D' | 'U' | 'C'): boolean {
+    // obj peut être undefined, notamment quand on affiche la page
+    // depuis le gestionnaire de sites. Dans ce cas, on retourne true
+    if (this.obj) {
+      return this.obj.entity_cruved.object[action];
+    }
+    return true;
+  }
+
+  canDoChildrenAction(action: 'D' | 'U' | 'C', row: any): boolean {
+    return row.entity_cruved.object[action];
+  }
+
   editSelectedItem(row) {
     row['id'] = row.pk;
     this.onEditEvent.emit(row);

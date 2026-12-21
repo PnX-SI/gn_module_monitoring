@@ -45,6 +45,8 @@ from gn_module_monitoring.utils.routes import (
     sort_according_to_column_type_for_site,
 )
 
+from gn_module_monitoring.monitoring.utils import MessageServiceMonitoring
+
 
 @blueprint.route("/sites/types", methods=["GET"])
 @login_required
@@ -284,7 +286,7 @@ def get_module_sites(module_code: str):
 @check_cruved_scope("C", object_code="MONITORINGS_SITES")
 def post_sites(module_code: str = "generic"):
     post_data = dict(request.get_json())
-    return create_or_update_site(post_data, module_code=module_code), 201
+    return create_or_update_site(post_data, "C", module_code=module_code), 201
 
 
 @blueprint_api.route("/sites/<int:_id>", methods=["PATCH"])
@@ -298,7 +300,7 @@ def patch_site(scope, module_code, _id):
     post_data = dict(request.get_json())
     if "id_base_site" not in post_data:
         post_data["id_base_site"] = _id
-    return create_or_update_site(post_data, module_code=module_code), 201
+    return create_or_update_site(post_data, "U", module_code=module_code), 201
 
 
 @blueprint_api.route("/sites/<int:_id>", methods=["DELETE"])
@@ -308,12 +310,19 @@ def delete_site(scope, _id, module_code=None):
     site = db.get_or_404(TMonitoringSites, _id)
     if not site.has_instance_permission(scope=scope):
         raise Forbidden(f"User {g.current_user} cannot delete site {site.id_base_site}")
+
+    canDo = site.get_entity_cruved().canDo("D")
+    if canDo.status == False:
+        raise Forbidden(
+            MessageServiceMonitoring().getMessage(canDo.reason.value, "site", "visite")
+        )
+
     db.session.delete(site)
     db.session.commit()
     return {"success": "Item is successfully deleted"}, 200
 
 
-def create_or_update_site(post_data: dict, module_code: str = "generic"):
+def create_or_update_site(post_data: dict, action: str, module_code: str = "generic"):
     """
     Create or update a site.
 
@@ -324,9 +333,19 @@ def create_or_update_site(post_data: dict, module_code: str = "generic"):
     config = get_config(module_code)
     process_data = process_json_data_for_db_upsert(config, post_data, ObjectType.SITE)
 
-    site = MonitoringSitesSchema(unknown=EXCLUDE).load(process_data)
+    with db.session.begin_nested():
+        site = MonitoringSitesSchema(unknown=EXCLUDE).load(process_data)
 
-    db.session.add(site)
+        db.session.add(site)
+        db.session.flush()
+
+        ret = MonitoringSitesSchema(unknown=EXCLUDE).dump(site)
+        if ret["entity_cruved"]["object"][action]["status"] == False:
+            raise Forbidden(
+                MessageServiceMonitoring().getMessage(
+                    ret["entity_cruved"]["object"][action]["reason"], "site", "visite"
+                )
+            )
+
     db.session.commit()
-
-    return MonitoringSitesSchema(unknown=EXCLUDE).dump(site)
+    return ret

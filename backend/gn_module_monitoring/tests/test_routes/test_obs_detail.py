@@ -239,6 +239,21 @@ class TestObservationDetails:
             "prenom_contact": "new_prenom_value",
         }
 
+        site = obs_detail_instance.observation.visit.site
+        site.active = False
+        db.session.flush()
+        r = self.client.post(
+            url_for(
+                "monitorings.api.post_obs_detail",
+                module_code="test",
+            ),
+            json=data,
+        )
+        assert r.status_code == 403
+
+        site.active = True
+        db.session.flush()
+
         r = self.client.post(
             url_for(
                 "monitorings.api.post_obs_detail",
@@ -261,6 +276,24 @@ class TestObservationDetails:
             "prenom_contact": "updated_prenom_value",
         }
 
+        site = obs_detail_instance.observation.visit.site
+        site.active = False
+        db.session.flush()
+
+        r = self.client.patch(
+            url_for(
+                "monitorings.api.patch_obs_detail",
+                object_type="observation_detail",
+                module_code="test",
+                _id=obs_detail_instance.id_observation_detail,
+            ),
+            json=data,
+        )
+        assert r.status_code == 403
+
+        site.active = True
+        db.session.flush()
+
         r = self.client.patch(
             url_for(
                 "monitorings.api.patch_obs_detail",
@@ -271,6 +304,7 @@ class TestObservationDetails:
             json=data,
         )
         assert r.status_code == 200
+
         assert r.json["id_observation_detail"] == obs_detail_instance.id_observation_detail
         assert r.json["nom_contact"] == data["nom_contact"]
         assert r.json["prenom_contact"] == data["prenom_contact"]
@@ -294,6 +328,24 @@ class TestObservationDetails:
     def test_delete_obs_detail(self, obs_details, users):
         set_logged_user_cookie(self.client, users["admin_user"])
         obs_detail_instance = obs_details[-1]
+
+        site = obs_detail_instance.observation.visit.site
+        site.active = False
+        db.session.flush()
+
+        r = self.client.delete(
+            url_for(
+                "monitorings.api.delete_obs_detail",
+                object_type="observation_detail",
+                module_code="test",
+                _id=obs_detail_instance.id_observation_detail,
+            )
+        )
+
+        assert r.status_code == 403
+
+        site.active = True
+        db.session.flush()
 
         r = self.client.delete(
             url_for(

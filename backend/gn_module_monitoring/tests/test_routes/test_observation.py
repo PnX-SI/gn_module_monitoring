@@ -169,6 +169,22 @@ class TestObservations:
             "cd_nom": 114114,
         }
 
+        site = visit.site
+        site.active = False
+        db.session.flush()
+
+        r = self.client.post(
+            url_for(
+                "monitorings.api.post_observation",
+                module_code="test",
+            ),
+            json=data,
+        )
+        assert r.status_code == 403
+
+        site.active = True
+        db.session.flush()
+
         r = self.client.post(
             url_for(
                 "monitorings.api.post_observation",
@@ -187,6 +203,23 @@ class TestObservations:
             "cd_nom": 85740,
         }
 
+        site = observation_data[0].visit.site
+        site.active = False
+        db.session.flush()
+
+        r = self.client.patch(
+            url_for(
+                "monitorings.api.patch_observation",
+                module_code="test",
+                _id=observation_data[0].id_observation,
+            ),
+            json=data,
+        )
+        assert r.status_code == 403
+
+        site.active = True
+        db.session.flush()
+
         r = self.client.patch(
             url_for(
                 "monitorings.api.patch_observation",
@@ -196,6 +229,7 @@ class TestObservations:
             json=data,
         )
         assert r.status_code == 200
+
         assert r.json["cd_nom"] == data["cd_nom"]
 
     def test_patch_observation_not_found(self, observation_data, users):
@@ -216,6 +250,23 @@ class TestObservations:
     def test_delete_observation(self, observation_data, users):
         set_logged_user_cookie(self.client, users["admin_user"])
         observation = observation_data[-1]
+
+        site = observation.visit.site
+        site.active = False
+        db.session.flush()
+
+        r = self.client.delete(
+            url_for(
+                "monitorings.api.delete_observation",
+                _id=observation.id_observation,
+                module_code="test",
+            )
+        )
+
+        assert r.status_code == 403
+
+        site.active = True
+        db.session.flush()
 
         r = self.client.delete(
             url_for(

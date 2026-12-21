@@ -37,6 +37,8 @@ from gn_module_monitoring.utils.routes import (
     process_json_data_for_db_upsert,
 )
 
+from gn_module_monitoring.monitoring.utils import MessageServiceMonitoring
+
 
 @blueprint_api.route("/sites_groups", methods=["GET"])
 @blueprint_api.route(
@@ -183,7 +185,7 @@ def patch(scope, module_code: str = "generic", _id: int = None):
             f"User {g.current_user} cannot update site group {sites_group.id_sites_group}"
         )
     post_data = dict(request.get_json())
-    sites_group = create_or_update_site_group(post_data, module_code)
+    sites_group = create_or_update_site_group(post_data, "U", module_code)
     return sites_group
 
 
@@ -192,7 +194,7 @@ def patch(scope, module_code: str = "generic", _id: int = None):
 @check_cruved_scope("C", module_code=MODULE_CODE, object_code="MONITORINGS_GRP_SITES")
 def post_sites_group(module_code: str = "generic"):
     post_data = dict(request.get_json())
-    sites_group = create_or_update_site_group(post_data, module_code)
+    sites_group = create_or_update_site_group(post_data, "C", module_code)
     return sites_group
 
 
@@ -206,6 +208,15 @@ def delete(scope, _id: int, module_code: str):
         raise Forbidden(
             f"User {g.current_user} cannot delete site group {sites_group.id_sites_group}"
         )
+
+    canDelete = sites_group.get_entity_cruved().entity.canDo("D")
+    if not canDelete.status:
+        raise Forbidden(
+            MessageServiceMonitoring().getMessage(
+                canDelete.reason.value, "Groupe de sites", "Site"
+            )
+        )
+
     db.session.delete(sites_group)
     db.session.commit()
     return {"success": "Item is successfully deleted"}, 200
@@ -220,7 +231,7 @@ def handle_validation_error(error):
     ).to_dict()
 
 
-def create_or_update_site_group(post_data: dict, module_code: str = "generic"):
+def create_or_update_site_group(post_data: dict, action: str, module_code: str = "generic"):
     """
     Create or update a site group.
 
@@ -231,8 +242,20 @@ def create_or_update_site_group(post_data: dict, module_code: str = "generic"):
     config = get_config(module_code)
     process_data = process_json_data_for_db_upsert(config, post_data, ObjectType.SITES_GROUP)
 
-    sites_group = MonitoringSitesGroupsSchema(unknown=EXCLUDE).load(process_data)
+    with db.session.begin_nested():
+        sites_group = MonitoringSitesGroupsSchema(unknown=EXCLUDE).load(process_data)
 
-    db.session.add(sites_group)
+        db.session.add(sites_group)
+        db.session.flush()
+        schema = add_specific_attributes(
+            MonitoringSitesGroupsSchema, ObjectType.SITES_GROUP, module_code
+        )
+        ret = schema(unknown=EXCLUDE).dump(sites_group)
+        if ret["entity_cruved"]["object"][action]["status"] == False:
+            raise Forbidden(
+                MessageServiceMonitoring().getMessage(
+                    ret["entity_cruved"]["object"][action]["reason"], "Groupe de sites", "Site"
+                )
+            )
     db.session.commit()
     return MonitoringSitesGroupsSchema().dump(sites_group)

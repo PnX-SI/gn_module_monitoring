@@ -51,6 +51,8 @@ from gn_module_monitoring.monitoring.queries import (
     MarkingsQuery,
 )
 
+from gn_module_monitoring.monitoring.base import EntityCruvedRoot, EntityCruvedReason
+
 
 class PermissionModel:
     def has_permission(
@@ -115,6 +117,19 @@ class TMonitoringObservationDetails(DB.Model, PermissionModel, ObservationDetail
         else:
             return True
 
+    def is_acquisition_framework_open(self):
+        return self.observation.is_acquisition_framework_open()
+
+    def is_site_active(self):
+        return self.observation.is_site_active()
+
+    def get_entity_cruved(self):
+        entityCruved = EntityCruvedRoot()
+        isAfOpen = self.is_acquisition_framework_open()
+        isSiteActive = self.is_site_active()
+        entityCruved.checkAcquisitionFrameOpenAndSiteActive(isAfOpen, isSiteActive)
+        return entityCruved
+
 
 @serializable
 class TMonitoringObservations(TObservations, PermissionModel, ObservationsQuery):
@@ -174,6 +189,21 @@ class TMonitoringObservations(TObservations, PermissionModel, ObservationsQuery)
                 ).has_instance_permission(scope)
         elif scope == 3:
             return True
+
+    def is_acquisition_framework_open(self):
+        return self.visit.is_acquisition_framework_open()
+
+    def is_site_active(self):
+        return self.visit.is_site_active()
+
+    def get_entity_cruved(self):
+        entityCruved = EntityCruvedRoot()
+        isAfOpen = self.is_acquisition_framework_open()
+        isSiteActive = self.is_site_active()
+        if entityCruved.checkAcquisitionFrameOpenAndSiteActive(isAfOpen, isSiteActive) == True:
+            hasChildren = len(self.observation_details)
+            entityCruved.checkHasChildren(hasChildren)
+        return entityCruved
 
 
 TMonitoringObservationDetails.observation = DB.relationship(
@@ -273,6 +303,21 @@ class TMonitoringVisits(TBaseVisits, PermissionModel, VisitQuery):
                 return True
         elif scope == 3:
             return True
+
+    def is_acquisition_framework_open(self):
+        return self.dataset.acquisition_framework.opened
+
+    def is_site_active(self):
+        return self.site.active
+
+    def get_entity_cruved(self):
+        entityCruved = EntityCruvedRoot()
+        isAfOpen = self.is_acquisition_framework_open()
+        isSiteActive = self.is_site_active()
+        if entityCruved.checkAcquisitionFrameOpenAndSiteActive(isAfOpen, isSiteActive) == True:
+            hasChildren = self.nb_observations > 0
+            entityCruved.checkHasChildren(hasChildren)
+        return entityCruved
 
 
 TObservations.visit = DB.relationship(
@@ -466,6 +511,22 @@ class TMonitoringSites(TBaseSites, PermissionModel, SitesQuery):
 
         return query.scalar_subquery()
 
+    def get_entity_cruved(self):
+        entityCruved = EntityCruvedRoot()
+        isSiteActive = self.active
+        ### quand un site est inactif, il doit quand même rester éditable
+        ### car sinon on ne pourra jamais le rendre à nouveau actif
+        ### cela n'influe donc pas sur ses permissions lui-même.
+        ### Par contre, on peut considérer que les enfants sont affectés
+        if isSiteActive == False:
+            for action in ["C", "U", "V", "D"]:
+                entityCruved.setChildrenCanDo(action, False, EntityCruvedReason.InactiveSite)
+
+        else:
+            hasChildren = self.nb_visits > 0
+            entityCruved.checkHasChildren(hasChildren)
+        return entityCruved
+
 
 # TMonitoringVisits.site = DB.relationship(
 #     TMonitoringSites,
@@ -590,6 +651,12 @@ class TMonitoringSitesGroups(DB.Model, PermissionModel, SitesGroupsQuery):
         elif scope == 3:
             return True
 
+    def get_entity_cruved(self):
+        entityCruved = EntityCruvedRoot()
+        hasChildren = self.nb_sites > 0
+        entityCruved.checkHasChildren(hasChildren)
+        return entityCruved
+
 
 @serializable
 class TMonitoringModules(TModules, PermissionModel, MonitoringQuery):
@@ -671,6 +738,12 @@ class TMonitoringModules(TModules, PermissionModel, MonitoringQuery):
         cascade="all",
         overlaps="sites,sites_group,module",
     )
+
+    def get_entity_cruved(self):
+        entityCruved = EntityCruvedRoot()
+        entityCruved.setAllCanDo(False, EntityCruvedReason.CannotBeModified)
+        entityCruved.setCanDo("U", True)
+        return entityCruved
 
 
 @serializable
