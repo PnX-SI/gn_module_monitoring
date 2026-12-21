@@ -356,7 +356,7 @@ class TestCommands:
     def test_install_protocol_invalid_fields(self, types_site, users):
         module_code = "test"
 
-        with ModificationProtocolContext(module_code) as context:
+        with ModificationProtocolContext(module_code, use_contrib=True) as context:
             # Modification du fichier de configuration pour le rendre invalide
             site_config_file = context.site_config_file
             site_content = json.loads(site_config_file.read_text())
@@ -381,7 +381,6 @@ class TestCommands:
 
         destination = DB.session.execute(select(Destination).filter_by(code="test")).scalar_one()
         config = get_config("test", force=True)
-        config_old = get_config("test", force=True)
 
         flags, _, _ = validate_protocol_changes("test", config)
         assert ValidationFlag.NOTHING in flags
@@ -457,7 +456,9 @@ class ModificationProtocolContext:
             path_gn_monitoring = Path(__file__).absolute().parent.parent.parent.parent.parent
             self.site_config_file = path_gn_monitoring / Path(f"contrib/{module_code}/site.json")
         else:
-            self.site_config_file = Path(BACKEND_DIR / f"/media/monitorings/{module_code}/site.json")
+            self.site_config_file =  BACKEND_DIR / Path(
+                f"/media/monitorings/{module_code}/site.json"
+            )
 
         self.init_site_content = self.site_config_file.read_text()
 
