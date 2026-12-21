@@ -185,7 +185,7 @@ def patch(scope, module_code: str = "generic", _id: int = None):
             f"User {g.current_user} cannot update site group {sites_group.id_sites_group}"
         )
     post_data = dict(request.get_json())
-    sites_group = create_or_update_site_group(post_data, 'U', module_code)
+    sites_group = create_or_update_site_group(post_data, "U", module_code)
     return sites_group
 
 
@@ -194,7 +194,7 @@ def patch(scope, module_code: str = "generic", _id: int = None):
 @check_cruved_scope("C", module_code=MODULE_CODE, object_code="MONITORINGS_GRP_SITES")
 def post_sites_group(module_code: str = "generic"):
     post_data = dict(request.get_json())
-    sites_group = create_or_update_site_group(post_data, 'C', module_code)
+    sites_group = create_or_update_site_group(post_data, "C", module_code)
     return sites_group
 
 
@@ -209,9 +209,13 @@ def delete(scope, _id: int, module_code: str):
             f"User {g.current_user} cannot delete site group {sites_group.id_sites_group}"
         )
 
-    canDelete = sites_group.get_entity_cruved().entity.canDo('D')
-    if (not canDelete.status) :
-        raise Forbidden(MessageServiceMonitoring().getMessage(canDelete.reason.value, "Groupe de sites", "Site"))
+    canDelete = sites_group.get_entity_cruved().entity.canDo("D")
+    if not canDelete.status:
+        raise Forbidden(
+            MessageServiceMonitoring().getMessage(
+                canDelete.reason.value, "Groupe de sites", "Site"
+            )
+        )
 
     db.session.delete(sites_group)
     db.session.commit()
@@ -242,10 +246,16 @@ def create_or_update_site_group(post_data: dict, action: str, module_code: str =
 
     db.session.add(sites_group)
     db.session.commit()
-    schema = add_specific_attributes(MonitoringSitesGroupsSchema, ObjectType.SITES_GROUP, module_code)
-    ret = schema(unknown = EXCLUDE).dump(sites_group)
-    if (ret["entity_cruved"]["object"][action]["status"] == False) :
+    schema = add_specific_attributes(
+        MonitoringSitesGroupsSchema, ObjectType.SITES_GROUP, module_code
+    )
+    ret = schema(unknown=EXCLUDE).dump(sites_group)
+    if ret["entity_cruved"]["object"][action]["status"] == False:
         db.session.rollback()
-        raise Forbidden(MessageServiceMonitoring().getMessage(ret["entity_cruved"]["object"][action]["reason"], "Groupe de sites", "Site"))
+        raise Forbidden(
+            MessageServiceMonitoring().getMessage(
+                ret["entity_cruved"]["object"][action]["reason"], "Groupe de sites", "Site"
+            )
+        )
 
     return MonitoringSitesGroupsSchema().dump(sites_group)

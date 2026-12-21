@@ -54,9 +54,9 @@ export class MonitoringFormGComponent implements OnInit, AfterViewInit {
   // Nombre d'objets validés depuis le début de la saisie enchaînée
   public chainedCount = 0;
   public canUpdate: boolean = false;
-  public canUpdateTooltip: string = "";
+  public canUpdateTooltip: string = '';
   public canDelete: boolean = false;
-  public canDeleteTooltip: string = "";
+  public canDeleteTooltip: string = '';
   public addChildren: boolean = false;
   public formsDefinition: JsonData;
   public userPermission: any;
@@ -181,32 +181,23 @@ export class MonitoringFormGComponent implements OnInit, AfterViewInit {
     // droits sur l'objet lui-même (scope « mes données » / « mon organisme »), calculés par l'API
     const objectCruved = this.objectType != 'module' ? this.object?.cruved : undefined;
 
-
-
-    if (isCreate)
-    {
-      if (this.objectType == "module")
-      {
+    if (isCreate) {
+      if (this.objectType == 'module') {
         this.canDelete = false;
         return;
       }
 
       this.canUpdate = objectPermission['C'] > 0;
-      
-    }
-    else
-    {
+    } else {
       this.canUpdate = objectCruved ? !!objectCruved['U'] : objectPermission['U'] > 0;
-      if (this.canUpdate == true)
-      {
-        this.canUpdate = this.object.entity_cruved["object"]["U"].status;
-        this.canUpdateTooltip = this.object.entity_cruved["object"]["U"].reason;
+      if (this.canUpdate == true) {
+        this.canUpdate = this.object.entity_cruved['object']['U'].status;
+        this.canUpdateTooltip = this.object.entity_cruved['object']['U'].reason;
       }
 
-      this.canDelete = this.object.entity_cruved["object"]["D"].status;
-      this.canDeleteTooltip = this.object.entity_cruved["object"]["D"].reason;
+      this.canDelete = this.object.entity_cruved['object']['D'].status;
+      this.canDeleteTooltip = this.object.entity_cruved['object']['D'].reason;
     }
-
   }
 
   ngOnInit() {

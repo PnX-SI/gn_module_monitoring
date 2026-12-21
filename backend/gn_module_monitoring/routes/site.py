@@ -286,7 +286,7 @@ def get_module_sites(module_code: str):
 @check_cruved_scope("C", object_code="MONITORINGS_SITES")
 def post_sites(module_code: str = "generic"):
     post_data = dict(request.get_json())
-    return create_or_update_site(post_data, 'C', module_code=module_code), 201
+    return create_or_update_site(post_data, "C", module_code=module_code), 201
 
 
 @blueprint_api.route("/sites/<int:_id>", methods=["PATCH"])
@@ -300,7 +300,7 @@ def patch_site(scope, module_code, _id):
     post_data = dict(request.get_json())
     if "id_base_site" not in post_data:
         post_data["id_base_site"] = _id
-    return create_or_update_site(post_data, 'U', module_code=module_code), 201
+    return create_or_update_site(post_data, "U", module_code=module_code), 201
 
 
 @blueprint_api.route("/sites/<int:_id>", methods=["DELETE"])
@@ -311,11 +311,12 @@ def delete_site(scope, _id, module_code=None):
     if not site.has_instance_permission(scope=scope):
         raise Forbidden(f"User {g.current_user} cannot delete site {site.id_base_site}")
 
+    canDo = site.get_entity_cruved().canDo("D")
+    if canDo.status == False:
+        raise Forbidden(
+            MessageServiceMonitoring().getMessage(canDo.reason.value, "site", "visite")
+        )
 
-    canDo = site.get_entity_cruved().canDo('D')
-    if (canDo.status == False) :
-        raise Forbidden(MessageServiceMonitoring().getMessage(canDo.reason.value, "site", "visite"))
-    
     db.session.delete(site)
     db.session.commit()
     return {"success": "Item is successfully deleted"}, 200
@@ -338,8 +339,12 @@ def create_or_update_site(post_data: dict, action: str, module_code: str = "gene
     db.session.commit()
 
     ret = MonitoringSitesSchema(unknown=EXCLUDE).dump(site)
-    if (ret["entity_cruved"]["object"][action]["status"] == False) :
+    if ret["entity_cruved"]["object"][action]["status"] == False:
         db.session.rollback()
-        raise Forbidden(MessageServiceMonitoring().getMessage(ret["entity_cruved"]["object"][action]["reason"], "site", "visite"))
+        raise Forbidden(
+            MessageServiceMonitoring().getMessage(
+                ret["entity_cruved"]["object"][action]["reason"], "site", "visite"
+            )
+        )
 
     return ret

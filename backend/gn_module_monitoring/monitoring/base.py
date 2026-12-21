@@ -3,108 +3,97 @@ import json
 from enum import Enum
 
 
-class EntityCruvedReason(Enum) :
+class EntityCruvedReason(Enum):
     ClosedAcquisitionFrame = "Monitoring.FunctionalPermission.ClosedAcquisitionFrame"
     InactiveSite = "Monitoring.FunctionalPermission.InactiveSite"
     HasChildren = "Monitoring.FunctionalPermission.HasChildren"
     CannotBeModified = "Monitoring.FunctionalPermission.CannotBeModified"
     DefaultValue = "Monitoring.FunctionalPermission.DefaultValue"
-    
-    
 
 
-class EntityCruvedRoot :
+class EntityCruvedRoot:
 
-    def __init__(self) :
+    def __init__(self):
         self._cruved = EntityCruved()
         self._cruvedChildren = EntityCruved()
-        
-    def canDo(self, action) :
+
+    def canDo(self, action):
         return self._cruved.canDo(action)
 
-    def setAllCanDo(self, value, reason = EntityCruvedReason.DefaultValue) :
+    def setAllCanDo(self, value, reason=EntityCruvedReason.DefaultValue):
         self._cruved.setAllCanDo(value, reason)
 
-    def canDoChild(self, action) :
+    def canDoChild(self, action):
         return self._cruvedChildren.canDo(action)
 
-    def setCanDo(self, action, value, reason = EntityCruvedReason.DefaultValue) :
+    def setCanDo(self, action, value, reason=EntityCruvedReason.DefaultValue):
         self._cruved.setCanDo(action, value, reason)
 
-    def setChildrenCanDo(self, action, value, reason = EntityCruvedReason.DefaultValue) :
+    def setChildrenCanDo(self, action, value, reason=EntityCruvedReason.DefaultValue):
         self._cruvedChildren.setCanDo(action, value, reason)
 
-    def serialize(self) :
-        return {"object" : self._cruved.serialize(), "children" : self._cruvedChildren.serialize()}
+    def serialize(self):
+        return {"object": self._cruved.serialize(), "children": self._cruvedChildren.serialize()}
 
+    def checkHasChildren(self, hasChildren):
+        if hasChildren:
+            self.setCanDo("D", False, EntityCruvedReason.HasChildren)
 
-    def checkHasChildren(self, hasChildren) :
-        if (hasChildren) :
-            self.setCanDo('D', False, EntityCruvedReason.HasChildren)
-
-
-    def checkAcquisitionFrameOpenAndSiteActive(self, isAfOpen, isSiteActive) :
-        if (not (isAfOpen and isSiteActive)) :
-            if (isAfOpen == False) :
+    def checkAcquisitionFrameOpenAndSiteActive(self, isAfOpen, isSiteActive):
+        if not (isAfOpen and isSiteActive):
+            if isAfOpen == False:
                 reason = EntityCruvedReason.ClosedAcquisitionFrame
-            elif (isSiteActive == False):
+            elif isSiteActive == False:
                 reason = EntityCruvedReason.InactiveSite
-            else :
+            else:
                 reason = EntityCruvedReason.DefaultValue
-            for action in ['C', 'U', 'V', 'D'] :
+            for action in ["C", "U", "V", "D"]:
                 self.setCanDo(action, False, reason)
                 self.setChildrenCanDo(action, False, reason)
 
-            return False 
-        
+            return False
+
         return True
 
-class EntityCruved :
-    def __init__(self) :
+
+class EntityCruved:
+    def __init__(self):
         self._cruved = {}
-        for action in ['C', 'R', 'U', 'V', 'E', 'D'] :
+        for action in ["C", "R", "U", "V", "E", "D"]:
             self._cruved[action] = EntityCruvedItem(action)
 
-    def _checkExist(self, action) :
-        if (not action in self._cruved) :
-            raise Exception("The action " + action + " is unknown, you probably have a problem in your code")
+    def _checkExist(self, action):
+        if not action in self._cruved:
+            raise Exception(
+                "The action " + action + " is unknown, you probably have a problem in your code"
+            )
 
-    def setCanDo(self, action, value, reason = EntityCruvedReason.DefaultValue) :
+    def setCanDo(self, action, value, reason=EntityCruvedReason.DefaultValue):
         self._checkExist(action)
         self._cruved[action].status = value
         self._cruved[action].reason = reason
 
-    def setAllCanDo(self, value, reason = EntityCruvedReason.DefaultValue) :
-        for action in self._cruved.keys() :
+    def setAllCanDo(self, value, reason=EntityCruvedReason.DefaultValue):
+        for action in self._cruved.keys():
             self.setCanDo(action, value, reason)
 
-    def canDo(self, action) :
+    def canDo(self, action):
         self._checkExist(action)
         return self._cruved[action]
 
-    def serialize(self) :
+    def serialize(self):
         ret = {}
-        for k, v in self._cruved.items() :
-            ret[k] = {"status" : v.status, "reason" : v.reason.value }
+        for k, v in self._cruved.items():
+            ret[k] = {"status": v.status, "reason": v.reason.value}
         return ret
 
-    
 
-    
-        
-class EntityCruvedItem :
+class EntityCruvedItem:
 
-    def __init__(self, action) :
+    def __init__(self, action):
         self.action = action
-        self.status : bool = True
-        self.reason : EntityCruvedReason = EntityCruvedReason.DefaultValue
-
-
-
-
-
-
-    
+        self.status: bool = True
+        self.reason: EntityCruvedReason = EntityCruvedReason.DefaultValue
 
 
 class MonitoringDefinitions:

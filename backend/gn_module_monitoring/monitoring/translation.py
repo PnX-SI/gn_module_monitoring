@@ -1,6 +1,7 @@
 import json
 import os
 
+
 class TranslationService:
 
     def __init__(self, path):
@@ -10,7 +11,6 @@ class TranslationService:
 
     def load_translations(self):
         translation_dir = self.path
-        
 
         for lang in ["fr", "en"]:
             path = os.path.join(translation_dir, f"{lang}.json")

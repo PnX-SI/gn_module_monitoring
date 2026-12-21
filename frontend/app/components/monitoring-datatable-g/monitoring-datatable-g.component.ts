@@ -333,10 +333,9 @@ export class MonitoringDatatableGComponent implements OnInit {
   }
 
   canDoAction(action: 'D' | 'U' | 'C'): boolean {
-    // obj peut être undefined, notamment quand on affiche la page 
+    // obj peut être undefined, notamment quand on affiche la page
     // depuis le gestionnaire de sites. Dans ce cas, on retourne true
-    if (this.obj)    
-    {
+    if (this.obj) {
       return this.obj.entity_cruved.object[action];
     }
     return true;

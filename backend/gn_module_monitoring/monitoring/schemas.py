@@ -30,10 +30,7 @@ from gn_module_monitoring.monitoring.models import (
     TMonitoringVisits,
 )
 
-from gn_module_monitoring.monitoring.base import (
-    EntityCruvedRoot,
-    EntityCruvedReason
-)
+from gn_module_monitoring.monitoring.base import EntityCruvedRoot, EntityCruvedReason
 
 
 def paginate_schema(schema):
@@ -191,13 +188,13 @@ class MonitoringModuleSchema(MA.SQLAlchemyAutoSchema):
     types_site = MA.Pluck(MonitoringBibTypeSiteSchema, "id_nomenclature_type_site", many=True)
     datasets = RelatedList(Related(["id_dataset"]))
     medias = MA.Nested(MediaSchema, many=True)
-    entity_cruved = fields.Method("get_entity_cruved", dump_only = True)
+    entity_cruved = fields.Method("get_entity_cruved", dump_only=True)
     pk = fields.Method("set_pk", dump_only=True)
 
     def set_pk(self, obj):
         return "id_module"
 
-    def get_entity_cruved(self, obj) :
+    def get_entity_cruved(self, obj):
         return obj.get_entity_cruved().serialize()
         # entity_cruved = EntityCruvedRoot()
         # for action in  ['C', 'R', 'V', 'E', 'D'] :
@@ -252,7 +249,7 @@ class MonitoringSitesGroupsSchema(MA.SQLAlchemyAutoSchema):
     geom = GeojsonSerializationField(required=False, allow_none=True)
 
     uuid_sites_group = fields.UUID(allow_none=True, load_default=None)  # ou omit=True
-    entity_cruved = fields.Method("get_entity_cruved", dump_only = True)
+    entity_cruved = fields.Method("get_entity_cruved", dump_only=True)
 
     def set_pk(self, obj):
         return "id_sites_group"
@@ -265,7 +262,7 @@ class MonitoringSitesGroupsSchema(MA.SQLAlchemyAutoSchema):
         if obj.geom_geojson is not None:
             return True
 
-    def get_entity_cruved(self, obj) :
+    def get_entity_cruved(self, obj):
         return obj.get_entity_cruved().serialize()
         # entity_cruved = EntityCruvedRoot()
         # hasChildren = len(obj.sites) > 0
@@ -317,7 +314,7 @@ class MonitoringSitesSchema(MA.SQLAlchemyAutoSchema):
     geom = GeojsonSerializationField()
 
     parents = fields.Method("get_parents", dump_only=True)
-    entity_cruved = fields.Method("get_entity_cruved", dump_only = True)
+    entity_cruved = fields.Method("get_entity_cruved", dump_only=True)
 
     def get_parents(self, obj):
         hierarchy_list = ["sites_group"]
@@ -327,7 +324,7 @@ class MonitoringSitesSchema(MA.SQLAlchemyAutoSchema):
     def set_pk(self, obj):
         return "id_base_site"
 
-    def get_entity_cruved(self, obj) :
+    def get_entity_cruved(self, obj):
         return obj.get_entity_cruved().serialize()
         # entity_cruved = EntityCruvedRoot()
         # isSiteActive = obj.active == True
@@ -340,7 +337,6 @@ class MonitoringSitesSchema(MA.SQLAlchemyAutoSchema):
         #     if (hasChildren) :
         #         entity_cruved.setCanDo('D', False, EntityCruvedReason.HasChildren)
         # return entity_cruved.serialize()
-
 
     @pre_load
     def normalize(self, data, **kwargs):
@@ -369,8 +365,7 @@ class MonitoringVisitsSchema(MA.SQLAlchemyAutoSchema):
     observers = MA.Pluck(ObserverSchema, "id_role", many=True)
 
     parents = fields.Method("get_parents", dump_only=True)
-    entity_cruved = fields.Method("get_entity_cruved", dump_only = True)
-
+    entity_cruved = fields.Method("get_entity_cruved", dump_only=True)
 
     def get_parents(self, obj):
         parents = {}
@@ -390,16 +385,16 @@ class MonitoringVisitsSchema(MA.SQLAlchemyAutoSchema):
     #     parents = self.get_parents(obj)
     #     if ("site" in parents) :
     #         site = parents["site"]
-        
+
     #         if ("active" in site) :
     #             return site["active"]
-            
+
     #     return True
 
-    def get_entity_cruved(self, obj) :
+    def get_entity_cruved(self, obj):
         return obj.get_entity_cruved().serialize()
         # entity_cruved = EntityCruvedRoot()
-        # isAfOpen = self.is_af_opened(obj) == True 
+        # isAfOpen = self.is_af_opened(obj) == True
         # isSiteActive = self.is_site_active(obj) == True
         # hasChildren = len(obj.observations) > 0
         # if (not (isAfOpen and isSiteActive)) :
@@ -415,10 +410,9 @@ class MonitoringVisitsSchema(MA.SQLAlchemyAutoSchema):
         # else :
         #     if (hasChildren) :
         #         entity_cruved.setCanDo('D', False, EntityCruvedReason.HasChildren)
-                
+
         # return entity_cruved.serialize()
 
-    
     @pre_load
     def normalize(self, data, **kwargs):
         data["medias"] = data.get("medias") or []
@@ -444,8 +438,7 @@ class MonitoringObservationsSchema(MA.SQLAlchemyAutoSchema):
     pk = fields.Method("set_pk", dump_only=True)
     id_base_site = fields.Method("set_id_base_site", dump_only=True)
     parents = fields.Method("get_parents", dump_only=True)
-    entity_cruved = fields.Method("get_entity_cruved", dump_only = True)
-
+    entity_cruved = fields.Method("get_entity_cruved", dump_only=True)
 
     def set_pk(self, obj):
         return "id_observation"
@@ -459,8 +452,6 @@ class MonitoringObservationsSchema(MA.SQLAlchemyAutoSchema):
 
         return data
 
-    
-
     def get_parents(self, obj):
         parents = {}
         hierarchy_list = ["visit", "visit.site", "visit.site.sites_group"]
@@ -473,19 +464,16 @@ class MonitoringObservationsSchema(MA.SQLAlchemyAutoSchema):
     #         return visit["af_opened"]
     #     return None
 
-    
-
     # def is_site_active(self, obj):
     #     site = self.get_parents(obj)["site"]
     #     if "active" in site :
     #         return site["active"]
     #     return None
 
-
-    def get_entity_cruved(self, obj) :
+    def get_entity_cruved(self, obj):
         return obj.get_entity_cruved().serialize()
         # entity_cruved = EntityCruvedRoot()
-        # isAfOpen = self.is_af_opened(obj) == True 
+        # isAfOpen = self.is_af_opened(obj) == True
         # isSiteActive = self.is_site_active(obj) == True
         # hasChildren = len(obj.observation_details) > 0
         # if (entity_cruved.checksLevelFromVisitGeneric(isAfOpen, isSiteActive)) :
@@ -503,7 +491,6 @@ class MonitoringObservationsSchema(MA.SQLAlchemyAutoSchema):
         #     if (hasChildren) :
         #         entity_cruved.setCanDo('D', False, EntityCruvedReason.HasChildren)
         # return entity_cruved.serialize()
-
 
 
 class MonitoringObservationsSchemaCruved(
@@ -526,7 +513,7 @@ class MonitoringObservationsDetailsSchema(MA.SQLAlchemyAutoSchema):
     id_base_visit = fields.Method("set_id_base_visit", dump_only=True)
 
     parents = fields.Method("get_parents", dump_only=True)
-    entity_cruved = fields.Method("get_entity_cruved", dump_only = True)
+    entity_cruved = fields.Method("get_entity_cruved", dump_only=True)
 
     def get_parents(self, obj):
         parents = {}
@@ -548,7 +535,6 @@ class MonitoringObservationsDetailsSchema(MA.SQLAlchemyAutoSchema):
     def set_id_base_visit(self, obj):
         return obj.observation.visit.id_base_visit
 
-
     # def is_af_opened(self, obj):
     #     visit = self.get_parents(obj)["visit"]
     #     if "af_opened" in visit :
@@ -561,11 +547,10 @@ class MonitoringObservationsDetailsSchema(MA.SQLAlchemyAutoSchema):
     #         return site["active"]
     #     return None
 
-
-    def get_entity_cruved(self, obj) :
+    def get_entity_cruved(self, obj):
         return obj.get_entity_cruved().serialize()
         # entity_cruved = EntityCruvedRoot()
-        # isSiteActive = self.is_site_active(obj) 
+        # isSiteActive = self.is_site_active(obj)
         # isAfOpened = self.is_af_opened(obj)
         # if (not (isSiteActive and isAfOpened)) :
         #     reason = EntityCruvedReason.DefaultValue
@@ -573,11 +558,10 @@ class MonitoringObservationsDetailsSchema(MA.SQLAlchemyAutoSchema):
         #         reason = EntityCruvedReason.ClosedAcquisitionFrame
         #     elif (isSiteActive == False):
         #         reason = EntityCruvedReason.InactiveSite
-                
+
         #     for action in  ['C', 'U', 'V', 'D'] :
         #         entity_cruved.setCanDo(action, False, reason)
         # return entity_cruved.serialize()
-    
 
     @pre_load
     def normalize(self, data, **kwargs):

@@ -53,8 +53,7 @@ export interface ISite extends IGeomObject {
   entity_cruved: IFunctionalCruved;
 }
 
-export interface IFunctionalCruved 
-{
+export interface IFunctionalCruved {
   object: {};
   children: {};
 }
