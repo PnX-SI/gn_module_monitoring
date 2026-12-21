@@ -194,26 +194,24 @@ def create_or_update_observation(post_data: dict, action: str, module_code: str 
         if individual:
             process_data["cd_nom"] = individual.cd_nom
 
-    observation = MonitoringObservationsSchema(unknown=EXCLUDE).load(process_data)
+    with db.session.begin_nested():
+        observation = MonitoringObservationsSchema(unknown=EXCLUDE).load(process_data)
 
-    db.session.add(observation)
-    db.session.commit()
+        db.session.add(observation)
+        db.session.flush()
 
-    schema = add_specific_attributes(
-        MonitoringObservationsSchema, ObjectType.OBSERVATION, module_code
-    )
-    ret = schema().dump(observation)
-    if ret["entity_cruved"]["object"][action]["status"] == False:
-        db.session.rollback()
-        raise Forbidden(
-            MessageServiceMonitoring().getMessage(
-                ret["entity_cruved"]["object"][action]["reason"],
-                "Observation",
-                "Observation détail",
-            )
+        schema = add_specific_attributes(
+            MonitoringObservationsSchema, ObjectType.OBSERVATION, module_code
         )
+        ret = schema().dump(observation)
+        if ret["entity_cruved"]["object"][action]["status"] == False:
+            raise Forbidden(
+                MessageServiceMonitoring().getMessage(
+                    ret["entity_cruved"]["object"][action]["reason"],
+                    "Observation",
+                    "Observation détail",
+                )
+            )
 
-    schema = add_specific_attributes(
-        MonitoringObservationsSchema, ObjectType.OBSERVATION, module_code
-    )
-    return schema().dump(observation)
+    db.session.commit()
+    return ret

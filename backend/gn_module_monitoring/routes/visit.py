@@ -185,22 +185,24 @@ def create_or_update_visit(post_data: dict, action: str, module_code: str = "gen
     # print(config, "config", module_code, "module_code")
     process_data = process_json_data_for_db_upsert(config, post_data, ObjectType.VISIT)
 
-    try:
-        visit = MonitoringVisitsSchema(unknown=EXCLUDE).load(process_data)
-    except Exception as e:
-        # TODO REMOVE DEV MODE
-        print(e.__dict__)
-        raise e
-    db.session.add(visit)
-    db.session.commit()
-    schema = add_specific_attributes(MonitoringVisitsSchema, ObjectType.VISIT, module_code)
-    ret = schema(exclude=("module",)).dump(visit)
-    if ret["entity_cruved"]["object"][action]["status"] == False:
-        db.session.rollback()
-        raise Forbidden(
-            MessageServiceMonitoring().getMessage(
-                ret["entity_cruved"]["object"][action]["reason"], "Visite", "Observation"
+    with db.session.begin_nested():
+        try:
+            visit = MonitoringVisitsSchema(unknown=EXCLUDE).load(process_data)
+        except Exception as e:
+            # TODO REMOVE DEV MODE
+            print(e.__dict__)
+            raise e
+        db.session.add(visit)
+        db.session.flush()
+        schema = add_specific_attributes(MonitoringVisitsSchema, ObjectType.VISIT, module_code)
+        ret = schema(exclude=("module",)).dump(visit)
+        if ret["entity_cruved"]["object"][action]["status"] == False:
+            raise Forbidden(
+                MessageServiceMonitoring().getMessage(
+                    ret["entity_cruved"]["object"][action]["reason"], "Visite", "Observation"
+                )
             )
-        )
+
+    db.session.commit()
 
     return ret

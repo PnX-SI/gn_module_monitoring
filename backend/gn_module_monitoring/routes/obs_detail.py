@@ -170,22 +170,23 @@ def create_or_update_obs_detail(post_data: dict, action: str, module_code: str =
         config, post_data, ObjectType.OBSERVATION_DETAIL
     )
 
-    obs_detail = MonitoringObservationsDetailsSchema(unknown=EXCLUDE).load(process_data)
+    with db.session.begin_nested():
+        obs_detail = MonitoringObservationsDetailsSchema(unknown=EXCLUDE).load(process_data)
 
-    db.session.add(obs_detail)
-    db.session.commit()
+        db.session.add(obs_detail)
+        db.session.flush()
 
-    schema = add_specific_attributes(
-        MonitoringObservationsDetailsSchema, ObjectType.OBSERVATION_DETAIL, module_code
-    )
-
-    ret = schema().dump(obs_detail)
-    if ret["entity_cruved"]["object"][action]["status"] == False:
-        db.session.rollback()
-        raise Forbidden(
-            MessageServiceMonitoring().getMessage(
-                ret["entity_cruved"]["object"][action]["reason"], "Observation détail", None
-            )
+        schema = add_specific_attributes(
+            MonitoringObservationsDetailsSchema, ObjectType.OBSERVATION_DETAIL, module_code
         )
 
+        ret = schema().dump(obs_detail)
+        if ret["entity_cruved"]["object"][action]["status"] == False:
+            raise Forbidden(
+                MessageServiceMonitoring().getMessage(
+                    ret["entity_cruved"]["object"][action]["reason"], "Observation détail", None
+                )
+            )
+
+    db.session.commit()
     return ret

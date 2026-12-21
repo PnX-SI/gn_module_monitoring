@@ -333,18 +333,19 @@ def create_or_update_site(post_data: dict, action: str, module_code: str = "gene
     config = get_config(module_code)
     process_data = process_json_data_for_db_upsert(config, post_data, ObjectType.SITE)
 
-    site = MonitoringSitesSchema(unknown=EXCLUDE).load(process_data)
+    with db.session.begin_nested():
+        site = MonitoringSitesSchema(unknown=EXCLUDE).load(process_data)
 
-    db.session.add(site)
-    db.session.commit()
+        db.session.add(site)
+        db.session.flush()
 
-    ret = MonitoringSitesSchema(unknown=EXCLUDE).dump(site)
-    if ret["entity_cruved"]["object"][action]["status"] == False:
-        db.session.rollback()
-        raise Forbidden(
-            MessageServiceMonitoring().getMessage(
-                ret["entity_cruved"]["object"][action]["reason"], "site", "visite"
+        ret = MonitoringSitesSchema(unknown=EXCLUDE).dump(site)
+        if ret["entity_cruved"]["object"][action]["status"] == False:
+            raise Forbidden(
+                MessageServiceMonitoring().getMessage(
+                    ret["entity_cruved"]["object"][action]["reason"], "site", "visite"
+                )
             )
-        )
 
+    db.session.commit()
     return ret

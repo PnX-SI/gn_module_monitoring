@@ -242,20 +242,20 @@ def create_or_update_site_group(post_data: dict, action: str, module_code: str =
     config = get_config(module_code)
     process_data = process_json_data_for_db_upsert(config, post_data, ObjectType.SITES_GROUP)
 
-    sites_group = MonitoringSitesGroupsSchema(unknown=EXCLUDE).load(process_data)
+    with db.session.begin_nested():
+        sites_group = MonitoringSitesGroupsSchema(unknown=EXCLUDE).load(process_data)
 
-    db.session.add(sites_group)
-    db.session.commit()
-    schema = add_specific_attributes(
-        MonitoringSitesGroupsSchema, ObjectType.SITES_GROUP, module_code
-    )
-    ret = schema(unknown=EXCLUDE).dump(sites_group)
-    if ret["entity_cruved"]["object"][action]["status"] == False:
-        db.session.rollback()
-        raise Forbidden(
-            MessageServiceMonitoring().getMessage(
-                ret["entity_cruved"]["object"][action]["reason"], "Groupe de sites", "Site"
-            )
+        db.session.add(sites_group)
+        db.session.flush()
+        schema = add_specific_attributes(
+            MonitoringSitesGroupsSchema, ObjectType.SITES_GROUP, module_code
         )
-
+        ret = schema(unknown=EXCLUDE).dump(sites_group)
+        if ret["entity_cruved"]["object"][action]["status"] == False:
+            raise Forbidden(
+                MessageServiceMonitoring().getMessage(
+                    ret["entity_cruved"]["object"][action]["reason"], "Groupe de sites", "Site"
+                )
+            )
+    db.session.commit()
     return MonitoringSitesGroupsSchema().dump(sites_group)
