@@ -131,7 +131,7 @@ class TestSitesGroups:
         site_group = data.json
 
         # Pop variable supplémentaires
-        for k in ["nb_sites", "nb_visits", "cruved"]:
+        for k in ["nb_sites", "nb_visits", "cruved", "entity_cruved"]:
             site_group.pop(k)
 
         site_group["sites_group_code"] = "NEW_CODE"

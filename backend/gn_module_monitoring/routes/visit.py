@@ -53,7 +53,7 @@ def delete_visit(scope, _id, module_code):
     if not visit.has_instance_permission(scope=scope):
         raise Forbidden(f"User {g.current_user} cannot delete visit {visit.id_base_visit}")
 
-    canDelete = visit.get_entity_cruved().entity.canDo('D')
+    canDelete = visit.get_entity_cruved().canDo('D')
     if (not canDelete.status) :
         raise Forbidden(MessageServiceMonitoring().getMessage(canDelete.reason.value, "Visite", "Observation"))
  

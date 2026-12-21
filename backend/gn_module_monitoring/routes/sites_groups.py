@@ -243,7 +243,7 @@ def create_or_update_site_group(post_data: dict, action: str, module_code: str =
     db.session.add(sites_group)
     db.session.commit()
     schema = add_specific_attributes(MonitoringSitesGroupsSchema, ObjectType.SITES_GROUP, module_code)
-    ret = schema(exclude=("module",)).dump(sites_group)
+    ret = schema(unknown = EXCLUDE).dump(sites_group)
     if (ret["entity_cruved"]["object"][action]["status"] == False) :
         db.session.rollback()
         raise Forbidden(MessageServiceMonitoring().getMessage(ret["entity_cruved"]["object"][action]["reason"], "Groupe de sites", "Site"))
