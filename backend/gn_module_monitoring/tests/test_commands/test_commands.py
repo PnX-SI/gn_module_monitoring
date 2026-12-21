@@ -456,8 +456,8 @@ class ModificationProtocolContext:
             path_gn_monitoring = Path(__file__).absolute().parent.parent.parent.parent.parent
             self.site_config_file = path_gn_monitoring / Path(f"contrib/{module_code}/site.json")
         else:
-            self.site_config_file =  BACKEND_DIR / Path(
-                f"/media/monitorings/{module_code}/site.json"
+            self.site_config_file = BACKEND_DIR / Path(
+                f"media/monitorings/{module_code}/site.json"
             )
 
         self.init_site_content = self.site_config_file.read_text()

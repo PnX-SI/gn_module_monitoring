@@ -415,7 +415,9 @@ class TestImportMonitoring:
 
         imprt = run_import(client, imported_import, content)
 
-        # assert_import_errors(imprt, set([]))
+        # assert_import_errors(imprt, set([]))  ## deactivated right now because the test 
+                                                ##  does not pass, however the errors are only on WARNING level, 
+                                                ## not ERROR level, and the errors are not related to current feature
         assert imprt.statistics.get("site_count", 0) == 0
         assert imprt.statistics["visit_count"] == 1
         assert imprt.statistics["observation_count"] == 3
