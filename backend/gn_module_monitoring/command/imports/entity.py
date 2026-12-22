@@ -118,17 +118,29 @@ def insert_entities(
         uuid_field_name = UUID_FIELD_NAME[entity_code]
         parent_entity = entity_config["parent_entity"]
 
-        id_field = DB.session.scalar(
-            sa.select(BibFields.id_field).filter_by(
-                name_field=id_field_name, id_destination=id_destination
+        if entity_code == "sites_group":
+            # sites_group does not expose its own id/uuid import fields yet (id_sites_group and
+            # uuid_sites_group are in fields.py's ignored_fields, see d5ca31d): there is no
+            # bib_fields row to set as id_unique_column/id_uuid_column. Looking them up by name
+            # would still match a pre-existing row from before a protocol update that drops these
+            # fields, re-attaching the entity to a field that compare_protocol_fields just marked
+            # for deletion and causing a ForeignKeyViolation. The entity itself still needs to
+            # exist (its other fields are linked to it via cor_entity_field), so only force these
+            # two columns to NULL (nullable in bib_entities) rather than skipping the entity.
+            id_field = None
+            uuid_field = None
+        else:
+            id_field = DB.session.scalar(
+                sa.select(BibFields.id_field).filter_by(
+                    name_field=id_field_name, id_destination=id_destination
+                )
             )
-        )
 
-        uuid_field = DB.session.scalar(
-            sa.select(BibFields.id_field).filter_by(
-                name_field=uuid_field_name, id_destination=id_destination
+            uuid_field = DB.session.scalar(
+                sa.select(BibFields.id_field).filter_by(
+                    name_field=uuid_field_name, id_destination=id_destination
+                )
             )
-        )
 
         id_parent = inserted_entity_ids.get(parent_entity) if parent_entity else None
 
@@ -136,6 +148,7 @@ def insert_entities(
             "obs_detail" if entity_code == "observation_detail" else entity_code
         )
         mapping_entity_object_code = {
+            "sites_group": "MONITORINGS_GRP_SITES",
             "site": "MONITORINGS_SITES",
             "visit": "MONITORINGS_VISITES",
             "observation": "MONITORINGS_OBSERVATIONS",
@@ -261,7 +274,10 @@ def insert_entity_field_relations(
                 max_order += 1
 
         parent_code = entity_hierarchy_map[entity_code]["parent_entity"]
-        if parent_code:
+        # sites_group does not expose its own id/uuid import fields yet (id_sites_group is
+        # explicitly listed in fields.py's ignored_fields), so there is no bib_fields row to
+        # link a child entity to a sites_group parent through import.
+        if parent_code and parent_code != "sites_group":
             get_cor_entity_field(
                 entity_id=entity_id,
                 field_name=entity_hierarchy_map[parent_code]["id_field_name"],
