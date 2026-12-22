@@ -112,6 +112,12 @@ def insert_entities(
     order = 1
 
     for entity_code in get_entities_protocol(module_code):
+        if entity_code == "sites_group":
+            # sites_group does not expose its own id/uuid import fields yet (id_sites_group and
+            # uuid_sites_group are in fields.py's ignored_fields, see d5ca31d), so there is no
+            # bib_fields row to set as id_unique_column/id_uuid_column: skip creating/updating
+            # its Entity row entirely rather than re-wiring it to fields about to be deleted.
+            continue
         entity_data = unique_fields[entity_code]
         entity_config = entity_hierarchy_map.get(entity_code)
         id_field_name = ID_FIELD_NAME[entity_code]
