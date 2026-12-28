@@ -6,7 +6,7 @@ Nécessite GeoNature 2.18.1 (ou plus).
 
 **🐛 Corrections**
 
-- Correction de l'édition cartographique des sites et groupes de sites (#826 par @amandine-sahl)
+- [Régression 1.4.0] Correction de l'édition cartographique des sites et groupes de sites (#826 par @amandine-sahl)
 - [Régression 1.4.0] Mise à jour automatique de la Synthèse lors de la création et l'édition de données d'un sous-module Monitoring (#823, #825 par @NicolasR-Ouidou, @amandine-sahl)
 
 **💻 Développement**
