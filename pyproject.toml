@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "gn_module_monitoring"
 dynamic = ["version"]
-dependencies = ["geonature>=2.18.0", "jsonschema"]
+dependencies = ["geonature>=2.18.1", "jsonschema"]
 description = "Module pour générer de façon générique des interfaces de saisie correspondant à des protocoles de suivi"
 readme = "README.md"
 requires-python = ">=3.10"
