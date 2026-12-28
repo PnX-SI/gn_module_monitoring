@@ -15,7 +15,7 @@ Nécessite GeoNature 2.18.1 (ou plus).
 
 **⚠️ Notes de version**
 
-- Nécessite GeoNature 2.18.0 minimum.
+- Nécessite GeoNature 2.18.1 minimum.
 - Du fait de l'absence de synchronisation des données avec la synthèse. Rafraichir les données via la commande suivante :
   `geonature monitorings synchronize_synthese NOM_MODULE`
 
